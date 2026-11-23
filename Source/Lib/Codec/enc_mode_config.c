@@ -19,8 +19,8 @@
 
 #define MAX_PD0_LVL 8 // Max supported pd0 levels
 static uint8_t pf_gi[16] = {0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60};
-#define MAX_INTRA_LEVEL 10
-static const uint8_t angular_pred_level[MAX_INTRA_LEVEL] = {0, 1, 2, 2, 3, 4, 4, 4, 4, 0};
+#define MAX_INTRA_LEVEL 11
+static const uint8_t angular_pred_level[MAX_INTRA_LEVEL] = {0, 1, 2, 2, 3, 4, 4, 4, 4, 4, 0};
 #define MAX_TXS_LEVEL 6
 
 void svt_aom_get_qp_based_th_scaling_factors(bool enable_qp_based_th_scaling, uint32_t* ret_q_weight,
@@ -5545,8 +5545,11 @@ void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t* intra_le
     } else if (enc_mode <= ENC_M8) {
         intra_level                = 7;
         dist_based_ang_intra_level = 0;
-    } else {
+    } else if (enc_mode <= ENC_M9) {
         intra_level                = 8;
+        dist_based_ang_intra_level = 0;
+    } else {
+        intra_level                = 9;
         dist_based_ang_intra_level = 0;
     }
 
@@ -5695,6 +5698,24 @@ static void set_pd0_ctrls(ModeDecisionContext* ctx, uint8_t lpd0_lvl) {
         ctrls->me_8x8_cost_variance_th[PD0_LVL_6] = 250000;
         ctrls->edge_dist_th[PD0_LVL_6]            = 16384;
         ctrls->neigh_me_dist_shift[PD0_LVL_6]     = 2;
+        break;
+    case 9:
+        // Same as level 7, but without the VERY_LIGHT_PD0 detector (all-intra only)
+        ctrls->pd0_level = PD0_LVL_6;
+
+        ctrls->use_pd0_detector[PD0_LVL_0]        = 0;
+        ctrls->use_pd0_detector[PD0_LVL_1]        = 0;
+        ctrls->use_pd0_detector[PD0_LVL_2]        = 0;
+        ctrls->use_pd0_detector[PD0_LVL_3]        = 0;
+        ctrls->use_pd0_detector[PD0_LVL_4]        = 0;
+        ctrls->use_pd0_detector[PD0_LVL_5]        = 1;
+        ctrls->use_ref_info[PD0_LVL_5]            = 0;
+        ctrls->me_8x8_cost_variance_th[PD0_LVL_5] = 500000 << 1;
+        ctrls->edge_dist_th[PD0_LVL_5]            = (uint32_t)~0;
+        ctrls->neigh_me_dist_shift[PD0_LVL_5]     = (uint16_t)~0;
+
+        // Set VERY_LIGHT_PD0 controls
+        ctrls->use_pd0_detector[PD0_LVL_6] = 0;
         break;
     default:
         assert(0);
@@ -6852,6 +6873,14 @@ static void set_intra_ctrls(PictureControlSet* pcs, ModeDecisionContext* ctx, ui
     case 8:
         ctrls->enable_intra          = 1;
         ctrls->intra_mode_end        = SMOOTH_PRED;
+        ctrls->angular_pred_level    = angular_pred_level[intra_level];
+        ctrls->prune_using_best_mode = 1;
+        ctrls->prune_using_edge_info = 1;
+        break;
+    case 9:
+        // Same as level 8, without SMOOTH_PRED
+        ctrls->enable_intra          = 1;
+        ctrls->intra_mode_end        = H_PRED;
         ctrls->angular_pred_level    = angular_pred_level[intra_level];
         ctrls->prune_using_best_mode = 1;
         ctrls->prune_using_edge_info = 1;
@@ -8326,7 +8355,11 @@ void svt_aom_sig_deriv_enc_dec_allintra(PictureControlSet* pcs, ModeDecisionCont
     uint8_t dist_based_ang_intra_level = pcs->dist_based_ang_intra_level;
     set_intra_ctrls(pcs, ctx, intra_level, dist_based_ang_intra_level);
     // Use Hadamard at MDS0
-    ctx->mds0_use_hadamard_sb = true;
+    if (enc_mode <= ENC_M9) {
+        ctx->mds0_use_hadamard_sb = true;
+    } else {
+        ctx->mds0_use_hadamard_sb = false;
+    }
 
     set_mds0_controls(ctx, pcs->mds0_level);
     set_subres_controls(ctx, 0);
@@ -8931,8 +8964,10 @@ static void set_pic_pd0_lvl_allintra(PictureControlSet* pcs, EncMode enc_mode) {
         pcs->pic_pd0_lvl = 0;
     } else if (enc_mode <= ENC_M8) {
         pcs->pic_pd0_lvl = 1;
-    } else {
+    } else if (enc_mode <= ENC_M9) {
         pcs->pic_pd0_lvl = 7;
+    } else {
+        pcs->pic_pd0_lvl = 9;
     }
 
     // SB128 is conservatively capped to PD0_LVL_0; max supported is PD0_LVL_5 (PD0_LVL_6 needs an SB128-aware compute_lpd0_cost_allintra).
@@ -10234,7 +10269,11 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->dist_based_ref_pruning = 0;
 
     // Set the level the spatial sse @ full-loop
-    pcs->spatial_sse_full_loop_level = 3;
+    if (enc_mode <= ENC_M9) {
+        pcs->spatial_sse_full_loop_level = 3;
+    } else {
+        pcs->spatial_sse_full_loop_level = 0;
+    }
 
     //set the nsq_level
     pcs->nsq_geom_level   = svt_aom_get_nsq_geom_level_allintra(enc_mode);
@@ -10325,7 +10364,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         // Upper QP cutoff: QP 39 = (63 - QP) * 3
         pcs->lambda_weight = CLIP3(0, 72, MIN(ppcs->picture_qp * 4, (63 - ppcs->picture_qp) * 3)) + 128;
     } else { // Tune 0 to 2
-        if (!(enc_mode <= ENC_MR)) {
+        if (!(enc_mode <= ENC_MR) && enc_mode <= ENC_M9) {
             if (ppcs->picture_qp >= 56) {
                 pcs->lambda_weight = 175;
             } else if (ppcs->picture_qp >= 16) {

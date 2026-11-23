@@ -2340,7 +2340,7 @@ static void lpd1_detector_skip_pd0(PictureControlSet* pcs, ModeDecisionContext* 
 }
 
 static void pd0_detector_allintra(PictureControlSet* pcs, ModeDecisionContext* md_ctx) {
-    if (md_ctx->pd0_ctrls.pd0_level < PD0_LVL_6) {
+    if (md_ctx->pd0_ctrls.pd0_level < PD0_LVL_6 || !md_ctx->pd0_ctrls.use_pd0_detector[PD0_LVL_6]) {
         return;
     }
 
