@@ -3962,8 +3962,8 @@ static void set_rdoq_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, 
         rdoq_ctrls->enabled       = 1;
         rdoq_ctrls->cut_off_num   = 60;
         rdoq_ctrls->cut_off_denum = 100;
-        rdoq_ctrls->skip_uv       = 1;
-        rdoq_ctrls->dct_dct_only  = 1;
+        rdoq_ctrls->skip_uv       = 0;
+        rdoq_ctrls->dct_dct_only  = 0;
         rdoq_ctrls->eob_th        = (uint8_t)~0;
         rdoq_ctrls->eob_fast_th   = (uint8_t)~0;
         break;
@@ -3974,9 +3974,27 @@ static void set_rdoq_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, 
         rdoq_ctrls->skip_uv       = 1;
         rdoq_ctrls->dct_dct_only  = 1;
         rdoq_ctrls->eob_th        = (uint8_t)~0;
-        rdoq_ctrls->eob_fast_th   = 30;
+        rdoq_ctrls->eob_fast_th   = (uint8_t)~0;
         break;
     case 5:
+        rdoq_ctrls->enabled       = 1;
+        rdoq_ctrls->cut_off_num   = 30;
+        rdoq_ctrls->cut_off_denum = 100;
+        rdoq_ctrls->skip_uv       = 1;
+        rdoq_ctrls->dct_dct_only  = 1;
+        rdoq_ctrls->eob_th        = (uint8_t)~0;
+        rdoq_ctrls->eob_fast_th   = (uint8_t)~0;
+        break;
+    case 6:
+        rdoq_ctrls->enabled       = 1;
+        rdoq_ctrls->cut_off_num   = 60;
+        rdoq_ctrls->cut_off_denum = 100;
+        rdoq_ctrls->skip_uv       = 1;
+        rdoq_ctrls->dct_dct_only  = 1;
+        rdoq_ctrls->eob_th        = (uint8_t)~0;
+        rdoq_ctrls->eob_fast_th   = 30;
+        break;
+    case 7:
         rdoq_ctrls->enabled       = 1;
         rdoq_ctrls->cut_off_num   = 60;
         rdoq_ctrls->cut_off_denum = 100;
@@ -3985,7 +4003,7 @@ static void set_rdoq_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, 
         rdoq_ctrls->eob_th        = 85;
         rdoq_ctrls->eob_fast_th   = 0;
         break;
-    case 6:
+    case 8:
         // Low-cost inter RDOQ: on deadzone-quantized levels, luma only in regular PD1, higher luma rate weight
         rdoq_ctrls->enabled         = 1;
         rdoq_ctrls->cut_off_num     = 0;
@@ -6425,6 +6443,14 @@ static void set_txs_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, u
     }
 }
 
+// All-intra: whether very light PD0 SBs may use TXS when the picture-level TXS is off
+static bool get_vlpd_txs_allowed_allintra(EncMode enc_mode, uint32_t picture_qp) {
+    if (enc_mode <= ENC_M9) {
+        return true;
+    }
+    return picture_qp < 32;
+}
+
 static void set_filter_intra_ctrls(ModeDecisionContext* ctx, uint8_t fi_lvl) {
     FilterIntraCtrls* filter_intra_ctrls = &ctx->filter_intra_ctrls;
 
@@ -7656,9 +7682,9 @@ void svt_aom_sig_deriv_enc_dec_light_pd1_default(PictureControlSet* pcs, ModeDec
             }
         } else {
             if (lpd1_level <= LPD1_LVL_0) {
-                rdoq_level = 4;
+                rdoq_level = 6;
             } else if (lpd1_level <= LPD1_LVL_4) {
-                rdoq_level = 5;
+                rdoq_level = 7;
             } else {
                 rdoq_level = 0;
             }
@@ -8321,9 +8347,10 @@ void svt_aom_sig_deriv_enc_dec_allintra(PictureControlSet* pcs, ModeDecisionCont
     set_depth_early_exit_ctrls(ctx, depth_early_exit_lvl);
     set_obmc_controls(ctx, 0);
     set_inter_intra_ctrls(ctx, 0);
-    uint8_t txs_level =
-        // Use fastest TXS when VLPD and default TXS is off
-        (pcs->txs_level == 0 && ctx->pd0_ctrls.pd0_level == PD0_LVL_6) ? MAX_TXS_LEVEL - 1 : pcs->txs_level;
+    // Use fastest TXS when VLPD and default TXS is off
+    const bool use_vlpd_txs = pcs->txs_level == 0 && ctx->pd0_ctrls.pd0_level == PD0_LVL_6 &&
+        get_vlpd_txs_allowed_allintra(enc_mode, picture_qp);
+    uint8_t txs_level = use_vlpd_txs ? MAX_TXS_LEVEL - 1 : pcs->txs_level;
 
     set_txs_controls(pcs, ctx, txs_level);
     set_filter_intra_ctrls(ctx, pcs->pic_filter_intra_level);
@@ -9769,7 +9796,7 @@ void svt_aom_sig_deriv_mode_decision_config_rtc(SequenceControlSet* scs, Picture
         if (enc_mode <= ENC_M7) {
             pcs->rdoq_level = 1;
         } else if (enc_mode <= ENC_M9) {
-            pcs->rdoq_level = is_islice ? 1 : 6;
+            pcs->rdoq_level = is_islice ? 1 : 8;
         } else if (enc_mode <= ENC_M10) {
             pcs->rdoq_level = is_islice ? 1 : 0;
         } else {
@@ -10164,10 +10191,10 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->rdoq_level = 1;
     } else if (pcs->coeff_lvl == HIGH_LVL) {
         pcs->rdoq_level = 0;
-    } else if (pcs->coeff_lvl == NORMAL_LVL) {
-        pcs->rdoq_level = 3;
+    } else if (enc_mode <= ENC_M9) {
+        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 4 : 2;
     } else {
-        pcs->rdoq_level = 2;
+        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 5 : 3;
     }
 
     pcs->coeff_shaving_level = 0;
@@ -10290,7 +10317,11 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
 
     // Set tx_mode for the frame header
     // Use TX_MODE_SELECT even when txs_level == 0, as the decision may change from OFF to Fastest at the SB level
-    frm_hdr->tx_mode = TX_MODE_SELECT;
+    if (pcs->txs_level || get_vlpd_txs_allowed_allintra(enc_mode, ppcs->picture_qp)) {
+        frm_hdr->tx_mode = TX_MODE_SELECT;
+    } else {
+        frm_hdr->tx_mode = TX_MODE_LARGEST;
+    }
 
     // Set the level for nic
     pcs->nic_level = svt_aom_get_nic_level_allintra(enc_mode);
