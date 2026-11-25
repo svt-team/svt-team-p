@@ -3987,6 +3987,15 @@ static void set_rdoq_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, 
         break;
     case 6:
         rdoq_ctrls->enabled       = 1;
+        rdoq_ctrls->cut_off_num   = 15;
+        rdoq_ctrls->cut_off_denum = 100;
+        rdoq_ctrls->skip_uv       = 1;
+        rdoq_ctrls->dct_dct_only  = 1;
+        rdoq_ctrls->eob_th        = (uint8_t)~0;
+        rdoq_ctrls->eob_fast_th   = (uint8_t)~0;
+        break;
+    case 7:
+        rdoq_ctrls->enabled       = 1;
         rdoq_ctrls->cut_off_num   = 60;
         rdoq_ctrls->cut_off_denum = 100;
         rdoq_ctrls->skip_uv       = 1;
@@ -3994,7 +4003,7 @@ static void set_rdoq_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, 
         rdoq_ctrls->eob_th        = (uint8_t)~0;
         rdoq_ctrls->eob_fast_th   = 30;
         break;
-    case 7:
+    case 8:
         rdoq_ctrls->enabled       = 1;
         rdoq_ctrls->cut_off_num   = 60;
         rdoq_ctrls->cut_off_denum = 100;
@@ -4003,7 +4012,7 @@ static void set_rdoq_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, 
         rdoq_ctrls->eob_th        = 85;
         rdoq_ctrls->eob_fast_th   = 0;
         break;
-    case 8:
+    case 9:
         // Low-cost inter RDOQ: on deadzone-quantized levels, luma only in regular PD1, higher luma rate weight
         rdoq_ctrls->enabled         = 1;
         rdoq_ctrls->cut_off_num     = 0;
@@ -7682,9 +7691,9 @@ void svt_aom_sig_deriv_enc_dec_light_pd1_default(PictureControlSet* pcs, ModeDec
             }
         } else {
             if (lpd1_level <= LPD1_LVL_0) {
-                rdoq_level = 6;
-            } else if (lpd1_level <= LPD1_LVL_4) {
                 rdoq_level = 7;
+            } else if (lpd1_level <= LPD1_LVL_4) {
+                rdoq_level = 8;
             } else {
                 rdoq_level = 0;
             }
@@ -9796,7 +9805,7 @@ void svt_aom_sig_deriv_mode_decision_config_rtc(SequenceControlSet* scs, Picture
         if (enc_mode <= ENC_M7) {
             pcs->rdoq_level = 1;
         } else if (enc_mode <= ENC_M9) {
-            pcs->rdoq_level = is_islice ? 1 : 8;
+            pcs->rdoq_level = is_islice ? 1 : 9;
         } else if (enc_mode <= ENC_M10) {
             pcs->rdoq_level = is_islice ? 1 : 0;
         } else {
@@ -10193,6 +10202,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->rdoq_level = 0;
     } else if (enc_mode <= ENC_M9) {
         pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 4 : 2;
+    } else if (ppcs->picture_qp < 28) {
+        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 6 : 3;
     } else {
         pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 5 : 3;
     }
