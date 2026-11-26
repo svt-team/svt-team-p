@@ -2945,7 +2945,8 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
         uint32_t intra_level                = 0;
         uint32_t dist_based_ang_intra_level = 0;
 
-        svt_aom_get_intra_mode_levels_allintra(enc_mode, &intra_level, &dist_based_ang_intra_level);
+        svt_aom_get_intra_mode_levels_allintra(
+            enc_mode, scs->static_config.qp, &intra_level, &dist_based_ang_intra_level);
 
         scs->seq_header.enable_intra_edge_filter = dist_based_ang_intra_level >= 1 ||
                 angular_pred_level[intra_level] == 2 || angular_pred_level[intra_level] == 3
@@ -5555,7 +5556,7 @@ void svt_aom_get_intra_mode_levels_rtc(EncMode enc_mode, bool is_islice, int tra
     *dist_based_ang_intra_level_ptr = dist_based_ang_intra_level;
 }
 
-void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t* intra_level_ptr,
+void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t qp, uint32_t* intra_level_ptr,
                                             uint32_t* dist_based_ang_intra_level_ptr) {
     uint32_t intra_level;
     uint32_t dist_based_ang_intra_level;
@@ -5574,6 +5575,9 @@ void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t* intra_le
         dist_based_ang_intra_level = 0;
     } else if (enc_mode <= ENC_M9) {
         intra_level                = 8;
+        dist_based_ang_intra_level = 0;
+    } else if (qp < 28) {
+        intra_level                = MAX_INTRA_LEVEL - 1;
         dist_based_ang_intra_level = 0;
     } else {
         intra_level                = 9;
@@ -7290,6 +7294,11 @@ static void get_max_block_size_allintra(PictureControlSet* pcs, ModeDecisionCont
         return;
     }
     EncMode enc_mode = SVT_ENC_MODE(pcs->enc_mode);
+    // At low QP, cap all complete SBs at half the SB size, regardless of the SB variance
+    if (enc_mode > ENC_M9 && pcs->ppcs->picture_qp < 28) {
+        ctx->max_block_size = pcs->scs->super_block_size >> 1;
+        return;
+    }
     // Base threshold
     uint16_t base_var_th_cap;
 
@@ -8337,6 +8346,10 @@ void svt_aom_sig_deriv_enc_dec_allintra(PictureControlSet* pcs, ModeDecisionCont
 
     uint8_t rdoq_level = pcs->rdoq_level;
     set_rdoq_controls(pcs, ctx, rdoq_level);
+    // At low QP, skip chroma RDOQ when EncDec is bypassed
+    if (enc_mode > ENC_M9 && picture_qp < 28) {
+        ctx->rdoq_ctrls.skip_uv_bypass = 1;
+    }
 
     uint8_t coeff_shaving_level = pcs->coeff_shaving_level;
     set_coeff_shaving_controls(ctx, coeff_shaving_level);
@@ -10249,7 +10262,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     uint32_t intra_level                = 0;
     uint32_t dist_based_ang_intra_level = 0;
 
-    svt_aom_get_intra_mode_levels_allintra(enc_mode, &intra_level, &dist_based_ang_intra_level);
+    svt_aom_get_intra_mode_levels_allintra(enc_mode, ppcs->picture_qp, &intra_level, &dist_based_ang_intra_level);
 
     pcs->intra_level                = intra_level;
     pcs->dist_based_ang_intra_level = dist_based_ang_intra_level;
@@ -10396,7 +10409,13 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
             pcs->pic_block_based_depth_refinement_level = 10;
         }
     }
-    pcs->pic_lpd1_lvl = 0;
+    if (enc_mode <= ENC_M9) {
+        pcs->pic_lpd1_lvl = 0;
+    } else if (ppcs->picture_qp >= 39) {
+        pcs->pic_lpd1_lvl = 3;
+    } else {
+        pcs->pic_lpd1_lvl = 0;
+    }
 
     pcs->lambda_weight = 0;
     if (pcs->scs->static_config.tune == TUNE_IQ) {

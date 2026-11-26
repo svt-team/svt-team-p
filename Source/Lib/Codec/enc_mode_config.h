@@ -89,7 +89,7 @@ void    svt_aom_get_intra_mode_levels_default(EncMode enc_mode, bool is_islice, 
                                               uint32_t* intra_level_ptr, uint32_t* dist_based_ang_intra_level_ptr);
 void    svt_aom_get_intra_mode_levels_rtc(EncMode enc_mode, bool is_islice, int transition_present, bool use_flat_ipp,
                                           uint32_t* intra_level_ptr, uint32_t* dist_based_ang_intra_level_ptr);
-void    svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t* intra_level_ptr,
+void    svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t qp, uint32_t* intra_level_ptr,
                                                uint32_t* dist_based_ang_intra_level_ptr);
 uint8_t svt_aom_get_tpl_synthesizer_block_size(int8_t tpl_level, uint32_t picture_width, uint32_t picture_height);
 
