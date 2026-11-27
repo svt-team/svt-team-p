@@ -1390,7 +1390,11 @@ EbErrorType enc_channel_ctor(EncChannel* c) {
 
 void enc_channel_dctor(EncChannel* c) {
     EbConfig* ctx = c->app_cfg;
-    if (ctx && ctx->svt_encoder_handle) {
+    // Still image: once the picture is written the process exits, which frees the encoder's memory at once, so skip the
+    // teardown (output files are still closed below)
+    const bool skip_teardown = ctx && ctx->config.avif && c->exit_cond == APP_ExitConditionFinished &&
+        c->return_error == EB_ErrorNone;
+    if (ctx && ctx->svt_encoder_handle && !skip_teardown) {
         svt_av1_enc_deinit(ctx->svt_encoder_handle);
         de_init_encoder(ctx);
     }

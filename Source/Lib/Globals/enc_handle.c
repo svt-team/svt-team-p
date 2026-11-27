@@ -586,6 +586,11 @@ static EbErrorType load_default_buffer_configuration_settings(SequenceControlSet
         scs->overlay_input_picture_buffer_init_count   = 0;
         scs->allintra                                  = true;
         scs->static_config.intra_period_length         = 0;
+        // One picture needs one reference object and two input / parent / PA-reference buffers (the picture + EOS)
+        scs->input_buffer_fifo_init_count           = 2;
+        scs->picture_control_set_pool_init_count    = 2;
+        scs->pa_reference_picture_buffer_init_count = 2;
+        scs->reference_picture_buffer_init_count    = 1;
     }
 
     //#====================== Inter process Fifos ======================

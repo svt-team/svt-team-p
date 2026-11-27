@@ -515,7 +515,8 @@ EbErrorType svt_recon_picture_buffer_desc_ctor(EbPictureBufferDesc* pic_buf, EbP
 
     // Allocate the Picture Buffers (luma & chroma)
     const uint32_t offset = pic_buf_layout_offset(pic_buf, pic_buf_init_data, bytes_per_pixel);
-    EB_CALLOC_ALIGNED_ARRAY(pic_buf->buffer_alloc_raw, alloc_sz + offset);
+    // Every recon sample is written before it is read, so the buffer is not zeroed
+    EB_MALLOC_ALIGNED_ARRAY(pic_buf->buffer_alloc_raw, alloc_sz + offset);
     pic_buf->buffer_alloc    = pic_buf->buffer_alloc_raw + offset;
     pic_buf->buffer_alloc_sz = alloc_sz;
     uint32_t assigned_space  = 0;
