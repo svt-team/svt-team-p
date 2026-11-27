@@ -15,6 +15,9 @@
 
 #include "definitions.h"
 #include "common_dsp_rtcd.h"
+#ifdef ARCH_AARCH64
+#include <arm_neon.h>
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -95,6 +98,20 @@ static INLINE void update_cdf(AomCdfProb* cdf, int val, int nsymbs) {
 
     EB_ASSUME(val < nsymbs);
 
+#ifdef ARCH_AARCH64
+    if (nsymbs == 4) {
+        // Adapt the 4-symbol CDF in one vector (cdf[3] is the 0 terminator and stays 0). Bit-exact with the loop below.
+        assert(cdf[3] == 0);
+        const uint16x4_t idx   = vcreate_u16(0x0003000200010000ULL); // {0, 1, 2, 3}
+        const uint16x4_t cdf_v = vld1_u16(cdf);
+        const int16x4_t  shift = vdup_n_s16((int16_t)-rate); // right shift
+        const uint16x4_t inc   = vshl_u16(vsub_u16(vdup_n_u16(CDF_PROB_TOP), cdf_v), shift);
+        const uint16x4_t dec   = vshl_u16(cdf_v, shift);
+        const uint16x4_t up    = vclt_u16(idx, vdup_n_u16((uint16_t)val));
+        vst1_u16(cdf, vbsl_u16(up, vadd_u16(cdf_v, inc), vsub_u16(cdf_v, dec)));
+        return;
+    }
+#endif
     for (int i = 0; i < nsymbs - 1; i++) {
         const int c = cdf[i];
         cdf[i]      = (AomCdfProb)(i < val ? c + ((CDF_PROB_TOP - c) >> rate) : c - (c >> rate));

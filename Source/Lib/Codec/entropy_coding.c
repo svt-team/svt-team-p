@@ -472,12 +472,13 @@ static int32_t av1_write_coeffs_txb_1d(PictureParentControlSet* ppcs, FRAME_CONT
     AomCdfProb(*base_cdf)[CDF_SIZE(4)]         = frame_context->coeff_base_cdf[txs_ctx][component_type];
     AomCdfProb(*br_cdf)[CDF_SIZE(BR_CDF_SIZE)] = frame_context->coeff_br_cdf[br_txs_ctx][component_type];
 
-    // Cache: store level and sign for each scan position 0..eob-1.
+    // Cache: level and sign of the non-zero coefficients, in reverse scan order.
     // Buffers live in ec_ctx (persistent) instead of a stack VLA, so this function
     // emits no ___chkstk_darwin probe.
     int16_t* const cached_level = ec_ctx->cached_level;
     uint8_t* const cached_sign  = ec_ctx->cached_sign;
     int32_t        cul_level    = 0;
+    int32_t        num_nz       = 0; // number of cached non-zero coefficients
 
     // Backward pass: base levels + base_range + cache
     {
@@ -489,8 +490,10 @@ static int32_t av1_write_coeffs_txb_1d(PictureParentControlSet* ppcs, FRAME_CONT
         const int16_t coeff_ctx = ec_ctx->coeff_contexts[pos];
         int32_t       level     = ABS(v);
 
-        cached_level[eob - 1] = (int16_t)level;
-        cached_sign[eob - 1]  = (v < 0) ? 1 : 0;
+        // The last coefficient (eob - 1) is always non-zero
+        cached_level[num_nz] = (int16_t)level;
+        cached_sign[num_nz]  = (v < 0) ? 1 : 0;
+        num_nz++;
         cul_level += level;
 
         aom_write_symbol(ec_writer, AOMMIN(level, 3) - 1, base_eob_cdf[coeff_ctx], 3);
@@ -512,8 +515,10 @@ static int32_t av1_write_coeffs_txb_1d(PictureParentControlSet* ppcs, FRAME_CONT
         const int16_t coeff_ctx = ec_ctx->coeff_contexts[pos];
         int32_t       level     = ABS(v);
 
-        cached_level[c] = (int16_t)level;
-        cached_sign[c]  = (v < 0) ? 1 : 0;
+        // Branchless: a zero level is overwritten by the next entry
+        cached_level[num_nz] = (int16_t)level;
+        cached_sign[num_nz]  = (v < 0) ? 1 : 0;
+        num_nz += (level != 0);
         cul_level += level;
 
         aom_write_symbol(ec_writer, AOMMIN(level, 3), base_cdf[coeff_ctx], 4);
@@ -530,18 +535,22 @@ static int32_t av1_write_coeffs_txb_1d(PictureParentControlSet* ppcs, FRAME_CONT
         }
     }
 
-    // Forward pass: signs + golomb from cached data (no coeff_buffer_ptr re-read)
-    for (c = 0; c < eob; ++c) {
-        const int32_t level = cached_level[c];
-        if (level) {
-            if (c == 0) {
-                aom_write_symbol(ec_writer, cached_sign[c], frame_context->dc_sign_cdf[component_type][dc_sign_ctx], 2);
-            } else {
-                aom_write_bit(ec_writer, cached_sign[c]);
-            }
-            if (level > COEFF_BASE_RANGE + NUM_BASE_LEVELS) {
-                write_golomb(ec_writer, level - COEFF_BASE_RANGE - 1 - NUM_BASE_LEVELS);
-            }
+    // Forward pass: signs + golomb of the non-zero coefficients in scan order (cache read backwards).
+    // DC (scan[0] == 0) is the last cached entry when non-zero and uses dc_sign_cdf.
+    int32_t nz_idx = num_nz - 1;
+    if (coeff_buffer_ptr[0] != 0) {
+        const int32_t level = cached_level[nz_idx];
+        aom_write_symbol(ec_writer, cached_sign[nz_idx], frame_context->dc_sign_cdf[component_type][dc_sign_ctx], 2);
+        if (level > COEFF_BASE_RANGE + NUM_BASE_LEVELS) {
+            write_golomb(ec_writer, level - COEFF_BASE_RANGE - 1 - NUM_BASE_LEVELS);
+        }
+        --nz_idx;
+    }
+    for (; nz_idx >= 0; --nz_idx) {
+        const int32_t level = cached_level[nz_idx];
+        aom_write_bit(ec_writer, cached_sign[nz_idx]);
+        if (level > COEFF_BASE_RANGE + NUM_BASE_LEVELS) {
+            write_golomb(ec_writer, level - COEFF_BASE_RANGE - 1 - NUM_BASE_LEVELS);
         }
     }
 
