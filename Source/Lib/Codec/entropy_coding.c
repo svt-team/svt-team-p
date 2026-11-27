@@ -560,6 +560,20 @@ static int32_t av1_write_coeffs_txb_1d(PictureParentControlSet* ppcs, FRAME_CONT
     return cul_level;
 }
 
+// Return the coefficients of a transform block as int32 (int16 buffers are copied to scratch).
+static INLINE int32_t* get_txb_coeffs(const EbPictureBufferDesc* coeff_ptr, uint8_t* plane, uint32_t offset,
+                                      TxSize tx_size, uint16_t eob, int32_t* scratch) {
+    if (coeff_ptr->bit_depth != EB_SIXTEEN_BIT) {
+        return (int32_t*)plane + offset;
+    }
+    const int16_t* src = (const int16_t*)plane + offset;
+    const int      n   = eob ? get_txb_coded_coeff_count(tx_size, eob) : 0;
+    for (int i = 0; i < n; i++) {
+        scratch[i] = src[i];
+    }
+    return scratch;
+}
+
 static EbErrorType av1_encode_tx_coef_y(PictureControlSet* pcs, EntropyCodingContext* ec_ctx,
                                         FRAME_CONTEXT* frame_context, AomWriter* ec_writer, MbModeInfo* mbmi,
                                         EcBlkStruct* blk_ptr, uint32_t blk_org_x, uint32_t blk_org_y,
@@ -580,7 +594,12 @@ static EbErrorType av1_encode_tx_coef_y(PictureControlSet* pcs, EntropyCodingCon
         const uint32_t tx_x = blk_org_x + org.x;
         const uint32_t tx_y = blk_org_y + org.y;
 
-        int32_t* coeff_buffer = (int32_t*)coeff_ptr->y_buffer + ec_ctx->coded_area_sb;
+        int32_t* coeff_buffer = get_txb_coeffs(coeff_ptr,
+                                               coeff_ptr->y_buffer,
+                                               ec_ctx->coded_area_sb,
+                                               tx_size,
+                                               blk_ptr->eob.y[txb_itr],
+                                               ec_ctx->txb_coeffs);
 
         int16_t txb_skip_ctx = 0;
         int16_t dc_sign_ctx  = 0;
@@ -652,7 +671,12 @@ static void av1_encode_tx_coef_uv(PictureControlSet* pcs, EntropyCodingContext* 
         const uint32_t uv_y = ROUND_UV(blk_org_y + org.y) >> 1;
 
         // cb
-        int32_t* coeff_buffer = (int32_t*)coeff_ptr->u_buffer + ec_ctx->coded_area_sb_uv;
+        int32_t* coeff_buffer = get_txb_coeffs(coeff_ptr,
+                                               coeff_ptr->u_buffer,
+                                               ec_ctx->coded_area_sb_uv,
+                                               chroma_tx_size,
+                                               blk_ptr->eob.u[tx_index],
+                                               ec_ctx->txb_coeffs);
         int16_t  txb_skip_ctx = 0;
         int16_t  dc_sign_ctx  = 0;
 
@@ -682,7 +706,12 @@ static void av1_encode_tx_coef_uv(PictureControlSet* pcs, EntropyCodingContext* 
                                                        ec_ctx);
 
         // cr
-        coeff_buffer = (int32_t*)coeff_ptr->v_buffer + ec_ctx->coded_area_sb_uv;
+        coeff_buffer = get_txb_coeffs(coeff_ptr,
+                                      coeff_ptr->v_buffer,
+                                      ec_ctx->coded_area_sb_uv,
+                                      chroma_tx_size,
+                                      blk_ptr->eob.v[tx_index],
+                                      ec_ctx->txb_coeffs);
         txb_skip_ctx = 0;
         dc_sign_ctx  = 0;
 
@@ -799,7 +828,12 @@ static EbErrorType av1_encode_coeff_1d(PictureControlSet* pcs, EntropyCodingCont
             const uint32_t uv_x = ROUND_UV(tx_x) >> 1;
             const uint32_t uv_y = ROUND_UV(tx_y) >> 1;
 
-            int32_t* coeff_buffer = (int32_t*)coeff_ptr->y_buffer + ec_ctx->coded_area_sb;
+            int32_t* coeff_buffer = get_txb_coeffs(coeff_ptr,
+                                                   coeff_ptr->y_buffer,
+                                                   ec_ctx->coded_area_sb,
+                                                   tx_size,
+                                                   blk_ptr->eob.y[txb_itr],
+                                                   ec_ctx->txb_coeffs);
 
             {
                 int16_t txb_skip_ctx = 0;
@@ -833,7 +867,12 @@ static EbErrorType av1_encode_coeff_1d(PictureControlSet* pcs, EntropyCodingCont
 
             if (has_uv) {
                 // cb
-                coeff_buffer = (int32_t*)coeff_ptr->u_buffer + ec_ctx->coded_area_sb_uv;
+                coeff_buffer = get_txb_coeffs(coeff_ptr,
+                                              coeff_ptr->u_buffer,
+                                              ec_ctx->coded_area_sb_uv,
+                                              tx_size_uv,
+                                              blk_ptr->eob.u[txb_itr],
+                                              ec_ctx->txb_coeffs);
                 {
                     int16_t txb_skip_ctx = 0;
                     int16_t dc_sign_ctx  = 0;
@@ -865,7 +904,12 @@ static EbErrorType av1_encode_coeff_1d(PictureControlSet* pcs, EntropyCodingCont
                 }
 
                 // cr
-                coeff_buffer = (int32_t*)coeff_ptr->v_buffer + ec_ctx->coded_area_sb_uv;
+                coeff_buffer = get_txb_coeffs(coeff_ptr,
+                                              coeff_ptr->v_buffer,
+                                              ec_ctx->coded_area_sb_uv,
+                                              tx_size_uv,
+                                              blk_ptr->eob.v[txb_itr],
+                                              ec_ctx->txb_coeffs);
                 {
                     int16_t txb_skip_ctx = 0;
                     int16_t dc_sign_ctx  = 0;

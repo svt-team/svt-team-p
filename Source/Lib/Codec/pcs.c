@@ -132,6 +132,29 @@ void recon_coef_dctor(EbPtr p) {
     EB_FREE_ARRAY(obj->quantized_coeff);
 }
 
+void svt_aom_set_coeff_pool_s16(EncDecSet* enc_dec, bool s16) {
+    const EbBitDepth   bit_depth = s16 ? EB_SIXTEEN_BIT : EB_THIRTYTWO_BIT;
+    SvtPicBufDescPool* pool      = &enc_dec->quantized_coeff_pool;
+    if (!pool->count || pool->descs[0].bit_depth == bit_depth) {
+        return;
+    }
+    // Halve (int16) or restore (int32) each plane offset in the backing buffer.
+    uint8_t* const base = pool->backing;
+    for (uint32_t i = 0; i < pool->count; ++i) {
+        EbPictureBufferDesc* d = &pool->descs[i];
+        if (s16) {
+            d->y_buffer = base + (d->y_buffer - base) / 2;
+            d->u_buffer = base + (d->u_buffer - base) / 2;
+            d->v_buffer = base + (d->v_buffer - base) / 2;
+        } else {
+            d->y_buffer = base + (d->y_buffer - base) * 2;
+            d->u_buffer = base + (d->u_buffer - base) * 2;
+            d->v_buffer = base + (d->v_buffer - base) * 2;
+        }
+        d->bit_depth = bit_depth;
+    }
+}
+
 static void picture_control_set_dctor(EbPtr p) {
     PictureControlSet* obj      = (PictureControlSet*)p;
     uint16_t           tile_cnt = obj->tile_row_count * obj->tile_column_count;

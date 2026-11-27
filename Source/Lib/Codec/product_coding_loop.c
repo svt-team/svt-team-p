@@ -9314,11 +9314,11 @@ static void md_encode_block_light_pd1(PictureControlSet* pcs, ModeDecisionContex
     ctx->md_stage = MD_STAGE_3;
     cand_bf       = cand_bf_ptr_array[ctx->mds0_best_idx];
     // With EncDec bypassed, the single MDS3 candidate is final: quantize straight into the SB coefficient buffer at
-    // the current coded area rather than copying the coefficients there afterwards.
+    // the current coded area rather than copying the coefficients there afterwards (int16 buffers are filled later).
     EbPictureBufferDesc* const cand_quant = cand_bf->quant;
     EbPictureBufferDesc        quant_in_sb;
-    if (ctx->bypass_encdec) {
-        const EbPictureBufferDesc* sb_coeff = pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index];
+    const EbPictureBufferDesc* sb_coeff = pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index];
+    if (ctx->bypass_encdec && sb_coeff->bit_depth != EB_SIXTEEN_BIT) {
         quant_in_sb                         = *cand_quant;
         quant_in_sb.y_buffer                = sb_coeff->y_buffer + ctx->coded_area_sb * sizeof(int32_t);
         quant_in_sb.u_buffer                = sb_coeff->u_buffer + ctx->coded_area_sb_uv * sizeof(int32_t);

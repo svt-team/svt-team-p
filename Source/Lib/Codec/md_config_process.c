@@ -1075,6 +1075,10 @@ EbErrorType svt_aom_mode_decision_configuration_kernel_iter(void* context) {
             ? 0
             : pcs->pic_bypass_encdec;
     }
+    // Use int16 coefficient buffers when EncDec is bypassed in 8-bit (not with coeff CDF update, it reads int32).
+    svt_aom_set_coeff_pool_s16(pcs->ppcs->enc_dec_ptr,
+                               pcs->pic_bypass_encdec && !pcs->cdf_ctrl.update_coef &&
+                                   SVT_EFFECTIVE_BIT_DEPTH(scs->static_config.encoder_bit_depth) == EB_EIGHT_BIT);
     // Post the results to the MD processes
     uint16_t tg_count = pcs->ppcs->tile_group_cols * pcs->ppcs->tile_group_rows;
     for (uint16_t tile_group_idx = 0; tile_group_idx < tg_count; tile_group_idx++) {

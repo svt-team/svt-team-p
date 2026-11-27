@@ -3903,13 +3903,37 @@ void svt_aom_product_full_mode_decision_light_pd1(PictureControlSet* pcs, ModeDe
     blk_ptr->quant_dc.v[txb_itr] = cand_bf->quant_dc.v[txb_itr];
 
     if (ctx->bypass_encdec) {
-        // The quantized coefficients were written into the SB coefficient buffer during MDS3
+        // The coefficients were written to the SB buffer in MDS3; int16 buffers are filled here.
         blk_ptr->eob.y[txb_itr] = cand_bf->eob.y[txb_itr];
         blk_ptr->eob.u[txb_itr] = cand_bf->eob.u[txb_itr];
         blk_ptr->eob.v[txb_itr] = cand_bf->eob.v[txb_itr];
 
-        const TxSize tx_size    = tx_depth_to_tx_size[blk_ptr->block_mi.tx_depth][ctx->blk_geom->bsize];
-        const TxSize tx_size_uv = av1_get_max_uv_txsize(ctx->blk_geom->bsize, 1, 1);
+        const TxSize               tx_size    = tx_depth_to_tx_size[blk_ptr->block_mi.tx_depth][ctx->blk_geom->bsize];
+        const TxSize               tx_size_uv = av1_get_max_uv_txsize(ctx->blk_geom->bsize, 1, 1);
+        EbPictureBufferDesc* const sb_coeff   = pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index];
+        if (sb_coeff->bit_depth == EB_SIXTEEN_BIT) {
+            if (blk_ptr->y_has_coeff) {
+                store_sb_coeffs(true,
+                                sb_coeff->y_buffer,
+                                ctx->coded_area_sb,
+                                (int32_t*)cand_bf->quant->y_buffer,
+                                get_txb_coded_coeff_count(tx_size, blk_ptr->eob.y[txb_itr]));
+            }
+            if (blk_ptr->u_has_coeff) {
+                store_sb_coeffs(true,
+                                sb_coeff->u_buffer,
+                                ctx->coded_area_sb_uv,
+                                (int32_t*)cand_bf->quant->u_buffer,
+                                get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.u[txb_itr]));
+            }
+            if (blk_ptr->v_has_coeff) {
+                store_sb_coeffs(true,
+                                sb_coeff->v_buffer,
+                                ctx->coded_area_sb_uv,
+                                (int32_t*)cand_bf->quant->v_buffer,
+                                get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.v[txb_itr]));
+            }
+        }
         ctx->coded_area_sb += tx_size_wide[tx_size] * tx_size_high[tx_size];
         ctx->coded_area_sb_uv += tx_size_wide[tx_size_uv] * tx_size_high[tx_size_uv];
     }
@@ -4109,54 +4133,51 @@ uint32_t svt_aom_product_full_mode_decision(PictureControlSet* pcs, ModeDecision
         const TxSize   tx_size_uv   = av1_get_max_uv_txsize(ctx->blk_geom->bsize, 1, 1);
         const int      tx_width_uv  = tx_size_wide[tx_size_uv];
         const int      tx_height_uv = tx_size_high[tx_size_uv];
+        // Fixed partition: store in the SB buffer, else in coeff_tmp.
+        EbPictureBufferDesc* const sb_coeff = pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index];
+        const bool                 s16      = ctx->fixed_partition && sb_coeff->bit_depth == EB_SIXTEEN_BIT;
+        EbPictureBufferDesc* const dst      = ctx->fixed_partition ? sb_coeff : ctx->blk_ptr->coeff_tmp;
         for (uint16_t txb_itr = 0; txb_itr < tu_total_count; txb_itr++) {
             const bool uv_pass = (blk_ptr->block_mi.tx_depth == 0 || txb_itr == 0);
 
-            int32_t* src_ptr = &(((int32_t*)cand_bf->quant->y_buffer)[txb_1d_offset]);
-            int32_t* dst_ptr = &(((int32_t*)ctx->blk_ptr->coeff_tmp->y_buffer)[txb_1d_offset]);
-
+            const uint32_t dst_offset = ctx->fixed_partition ? ctx->coded_area_sb : (uint32_t)txb_1d_offset;
             if (ctx->fixed_partition) {
-                dst_ptr = ((int32_t*)pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index]->y_buffer) +
-                    ctx->coded_area_sb;
                 ctx->coded_area_sb += tx_width * tx_height;
             }
 
             if (blk_ptr->y_has_coeff & (1 << txb_itr)) {
-                memcpy(dst_ptr, src_ptr, get_txb_coded_coeff_count(tx_size, blk_ptr->eob.y[txb_itr]) * sizeof(int32_t));
+                store_sb_coeffs(s16,
+                                dst->y_buffer,
+                                dst_offset,
+                                &(((int32_t*)cand_bf->quant->y_buffer)[txb_1d_offset]),
+                                get_txb_coded_coeff_count(tx_size, blk_ptr->eob.y[txb_itr]));
             }
 
             txb_1d_offset += tx_width * tx_height;
 
             if (ctx->has_uv && uv_pass) {
-                // Cb
-                src_ptr = &(((int32_t*)cand_bf->quant->u_buffer)[txb_1d_offset_uv]);
-                dst_ptr = &(((int32_t*)ctx->blk_ptr->coeff_tmp->u_buffer)[txb_1d_offset_uv]);
-
+                const uint32_t dst_offset_uv = ctx->fixed_partition ? ctx->coded_area_sb_uv
+                                                                    : (uint32_t)txb_1d_offset_uv;
                 if (ctx->fixed_partition) {
-                    dst_ptr = ((int32_t*)pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index]->u_buffer) +
-                        ctx->coded_area_sb_uv;
-                }
-
-                if (blk_ptr->u_has_coeff & (1 << txb_itr)) {
-                    memcpy(dst_ptr,
-                           src_ptr,
-                           get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.u[txb_itr]) * sizeof(int32_t));
-                }
-
-                // Cr
-                src_ptr = &(((int32_t*)cand_bf->quant->v_buffer)[txb_1d_offset_uv]);
-                dst_ptr = &(((int32_t*)ctx->blk_ptr->coeff_tmp->v_buffer)[txb_1d_offset_uv]);
-
-                if (ctx->fixed_partition) {
-                    dst_ptr = ((int32_t*)pcs->ppcs->enc_dec_ptr->quantized_coeff[ctx->sb_index]->v_buffer) +
-                        ctx->coded_area_sb_uv;
                     ctx->coded_area_sb_uv += tx_width_uv * tx_height_uv;
                 }
 
+                // Cb
+                if (blk_ptr->u_has_coeff & (1 << txb_itr)) {
+                    store_sb_coeffs(s16,
+                                    dst->u_buffer,
+                                    dst_offset_uv,
+                                    &(((int32_t*)cand_bf->quant->u_buffer)[txb_1d_offset_uv]),
+                                    get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.u[txb_itr]));
+                }
+
+                // Cr
                 if (blk_ptr->v_has_coeff & (1 << txb_itr)) {
-                    memcpy(dst_ptr,
-                           src_ptr,
-                           get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.v[txb_itr]) * sizeof(int32_t));
+                    store_sb_coeffs(s16,
+                                    dst->v_buffer,
+                                    dst_offset_uv,
+                                    &(((int32_t*)cand_bf->quant->v_buffer)[txb_1d_offset_uv]),
+                                    get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.v[txb_itr]));
                 }
 
                 txb_1d_offset_uv += tx_width_uv * tx_height_uv;

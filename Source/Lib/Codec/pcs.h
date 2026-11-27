@@ -147,6 +147,9 @@ typedef struct EncDecSet {
     uint16_t                        init_b64_total_count;
 } EncDecSet;
 
+// Switch the SB coefficient buffers between int16 (s16) and int32.
+void svt_aom_set_coeff_pool_s16(EncDecSet* enc_dec, bool s16);
+
 typedef struct CdefDirData {
     uint8_t dir[CDEF_NBLOCKS][CDEF_NBLOCKS];
     int32_t var[CDEF_NBLOCKS][CDEF_NBLOCKS];

@@ -70,6 +70,7 @@ typedef struct EntropyCodingContext {
     // stack, which forced a ___chkstk_darwin probe on every call). Persistent here = no probe.
     int16_t cached_level[MAX_TX_SQUARE];
     uint8_t cached_sign[MAX_TX_SQUARE];
+    int32_t txb_coeffs[32 * 32]; // int32 copy of int16 coefficients
 } EntropyCodingContext;
 
 /**************************************

@@ -1440,32 +1440,34 @@ static void copy_qcoeffs(PictureControlSet* pcs, EncDecContext* ctx, BlkStruct* 
     const uint8_t        txb_itr         = ctx->txb_itr;
     const uint8_t        uv_pass         = tx_depth && txb_itr ? 0 : 1; //NM: 128x128 exeption
 
-    int32_t* ep_coeff = ((int32_t*)coeff_buffer_sb->y_buffer) + ctx->coded_area_sb_update;
-    int32_t* md_coeff = ((int32_t*)blk_ptr->coeff_tmp->y_buffer) + blk_coded_area;
+    const bool s16 = coeff_buffer_sb->bit_depth == EB_SIXTEEN_BIT;
 
     if ((blk_ptr->y_has_coeff & (1 << txb_itr))) {
         const TxSize tx_size = tx_depth_to_tx_size[tx_depth][blk_geom->bsize];
-        memcpy(ep_coeff, md_coeff, sizeof(int32_t) * get_txb_coded_coeff_count(tx_size, blk_ptr->eob.y[txb_itr]));
+        store_sb_coeffs(s16,
+                        coeff_buffer_sb->y_buffer,
+                        ctx->coded_area_sb_update,
+                        ((int32_t*)blk_ptr->coeff_tmp->y_buffer) + blk_coded_area,
+                        get_txb_coded_coeff_count(tx_size, blk_ptr->eob.y[txb_itr]));
     }
 
     if (ctx->md_ctx->has_uv && uv_pass) {
-        const TxSize tx_size_uv  = av1_get_max_uv_txsize(blk_geom->bsize, 1, 1);
-        int32_t*     ep_coeff_cb = ((int32_t*)coeff_buffer_sb->u_buffer) + ctx->coded_area_sb_uv_update;
-        int32_t*     md_coeff_cb = ((int32_t*)blk_ptr->coeff_tmp->u_buffer) + blk_coded_area_uv;
+        const TxSize tx_size_uv = av1_get_max_uv_txsize(blk_geom->bsize, 1, 1);
 
         if ((blk_ptr->u_has_coeff & (1 << txb_itr))) {
-            memcpy(ep_coeff_cb,
-                   md_coeff_cb,
-                   sizeof(int32_t) * get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.u[txb_itr]));
+            store_sb_coeffs(s16,
+                            coeff_buffer_sb->u_buffer,
+                            ctx->coded_area_sb_uv_update,
+                            ((int32_t*)blk_ptr->coeff_tmp->u_buffer) + blk_coded_area_uv,
+                            get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.u[txb_itr]));
         }
 
-        int32_t* ep_coeff_cr = ((int32_t*)coeff_buffer_sb->v_buffer) + ctx->coded_area_sb_uv_update;
-        int32_t* md_coeff_cr = ((int32_t*)blk_ptr->coeff_tmp->v_buffer) + blk_coded_area_uv;
-
         if ((blk_ptr->v_has_coeff & (1 << txb_itr))) {
-            memcpy(ep_coeff_cr,
-                   md_coeff_cr,
-                   sizeof(int32_t) * get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.v[txb_itr]));
+            store_sb_coeffs(s16,
+                            coeff_buffer_sb->v_buffer,
+                            ctx->coded_area_sb_uv_update,
+                            ((int32_t*)blk_ptr->coeff_tmp->v_buffer) + blk_coded_area_uv,
+                            get_txb_coded_coeff_count(tx_size_uv, blk_ptr->eob.v[txb_itr]));
         }
     }
 }

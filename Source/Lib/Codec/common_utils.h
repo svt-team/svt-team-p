@@ -145,6 +145,19 @@ static INLINE int get_txb_coded_coeff_count(TxSize tx_size, uint16_t eob) {
     return eob == 1 ? 1 : get_txb_wide(tx_size) * get_txb_high(tx_size);
 }
 
+// Store n coefficients at dst + offset, as int16 if s16 else int32.
+static INLINE void store_sb_coeffs(bool s16, uint8_t* dst, uint32_t offset, const int32_t* src, int n) {
+    if (s16) {
+        int16_t* d = (int16_t*)dst + offset;
+        for (int i = 0; i < n; i++) {
+            assert(src[i] == (int16_t)src[i]);
+            d[i] = (int16_t)src[i];
+        }
+    } else {
+        memcpy((int32_t*)dst + offset, src, n * sizeof(int32_t));
+    }
+}
+
 static INLINE PredictionMode get_uv_mode(UvPredictionMode mode) {
     assert(mode < UV_INTRA_MODES);
     return g_uv2y[mode];
