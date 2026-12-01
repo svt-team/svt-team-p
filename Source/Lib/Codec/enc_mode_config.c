@@ -10413,6 +10413,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->pic_lpd1_lvl = 0;
     } else if (ppcs->picture_qp >= 39) {
         pcs->pic_lpd1_lvl = 3;
+    } else if (ppcs->picture_qp >= 28) {
+        pcs->pic_lpd1_lvl = 1;
     } else {
         pcs->pic_lpd1_lvl = 0;
     }
