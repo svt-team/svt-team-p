@@ -4410,6 +4410,34 @@ static void set_still_image_fast_decode(SequenceControlSet* scs, const EbSvtAv1E
 }
 #endif // CONFIG_ENABLE_FAST_DECODE_3
 
+// Still image (M10 and faster): enable the quantization matrices, unless the application did, with one level for luma
+// and chroma set by the QP.
+static void set_still_image_qm(SequenceControlSet* scs) {
+    EbSvtAv1EncConfiguration* cfg = &scs->static_config;
+    if (!scs->allintra || cfg->enc_mode <= ENC_M9 || cfg->enable_qm) {
+        return;
+    }
+    const uint8_t qm_flat = NUM_QM_LEVELS - 1; // flat quantizers: no quantization matrix
+    uint8_t       qm_level;
+    if (cfg->qp < 11) {
+        qm_level = qm_flat;
+    } else if (cfg->qp < 20) {
+        qm_level = 10;
+    } else if (cfg->qp < 28) {
+        qm_level = 7;
+    } else {
+        qm_level = 2;
+    }
+    if (qm_level == qm_flat) {
+        return;
+    }
+    cfg->enable_qm           = 1;
+    cfg->min_qm_level        = qm_level;
+    cfg->max_qm_level        = qm_level;
+    cfg->min_chroma_qm_level = qm_level;
+    cfg->max_chroma_qm_level = qm_level;
+}
+
 static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration* config_struct) {
     scs->max_input_luma_width  = config_struct->source_width;
     scs->max_input_luma_height = config_struct->source_height;
@@ -4853,6 +4881,7 @@ static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration*
     scs->static_config.max_qm_level        = config_struct->max_qm_level;
     scs->static_config.min_chroma_qm_level = config_struct->min_chroma_qm_level;
     scs->static_config.max_chroma_qm_level = config_struct->max_chroma_qm_level;
+    set_still_image_qm(scs);
 #if CONFIG_ENABLE_FAST_DECODE_3
     set_still_image_fast_decode(scs, config_struct);
 #endif
