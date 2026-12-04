@@ -7294,8 +7294,8 @@ static void get_max_block_size_allintra(PictureControlSet* pcs, ModeDecisionCont
         return;
     }
     EncMode enc_mode = SVT_ENC_MODE(pcs->enc_mode);
-    // At low QP, cap all complete SBs at half the SB size, regardless of the SB variance
-    if (enc_mode > ENC_M9 && pcs->ppcs->picture_qp < 28) {
+    // M10: cap complete SBs at half the SB size below QP 35
+    if (enc_mode > ENC_M9 && pcs->ppcs->picture_qp < 35) {
         ctx->max_block_size = pcs->scs->super_block_size >> 1;
         return;
     }
@@ -7304,8 +7304,10 @@ static void get_max_block_size_allintra(PictureControlSet* pcs, ModeDecisionCont
 
     if (enc_mode <= ENC_M7) {
         base_var_th_cap = (uint16_t)~0;
-    } else {
+    } else if (enc_mode <= ENC_M9) {
         base_var_th_cap = 7500;
+    } else {
+        base_var_th_cap = 150;
     }
 
     // QP-based scaling

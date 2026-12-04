@@ -293,12 +293,12 @@ void svt_od_ec_encode_cdf_q15(OdEcEnc* enc, int s, const uint16_t* icdf, int nsy
     assert(7 - EC_PROB_SHIFT >= 0);
     const uint32_t r_hi = r >> 8;
     const uint32_t temp = EC_MIN_PROB * (nsyms - 1 - s);
-    if (0 < s) {
-        uint32_t u = (r_hi * (icdf[s - 1] >> EC_PROB_SHIFT) >> (7 - EC_PROB_SHIFT)) + temp + EC_MIN_PROB;
-        l += r - u;
-        r = u;
-    }
-    r -= (r_hi * (icdf[s] >> EC_PROB_SHIFT) >> (7 - EC_PROB_SHIFT)) + temp;
+    // Branchless to avoid mispredicts on s == 0; same output
+    const uint32_t fl = icdf[s > 0 ? s - 1 : 0];
+    uint32_t       u  = (r_hi * (fl >> EC_PROB_SHIFT) >> (7 - EC_PROB_SHIFT)) + temp + EC_MIN_PROB;
+    u                 = s > 0 ? u : r;
+    l += r - u;
+    r = u - ((r_hi * (icdf[s] >> EC_PROB_SHIFT) >> (7 - EC_PROB_SHIFT)) + temp);
     svt_od_ec_enc_normalize(enc, l, r);
 #if OD_MEASURE_EC_OVERHEAD
     enc->entropy -= OD_LOG2((double)(OD_ICDF(fh) - OD_ICDF(fl)) / CDF_PROB_TOP.);
