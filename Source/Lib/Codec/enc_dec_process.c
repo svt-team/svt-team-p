@@ -1389,11 +1389,17 @@ characteristics and settings.
 */
 static void set_blocks_to_test(PictureControlSet* pcs, ModeDecisionContext* ctx, MdScan* mds, const int mi_row,
                                const int mi_col, Part shapes[9], uint8_t* tot_shapes) {
-    const int      sq_size  = block_size_wide[mds->bsize];
-    const int      hbs      = mi_size_wide[mds->bsize] >> 1;
-    const int      has_rows = mi_row + hbs < pcs->ppcs->av1_cm->mi_rows;
-    const int      has_cols = mi_col + hbs < pcs->ppcs->av1_cm->mi_cols;
-    const uint16_t min_nsq  = ctx->pd_pass == PD_PASS_1 && ctx->lpd1_ctrls.pd1_level != REGULAR_PD1 ? 8 : 4;
+    const int sq_size  = block_size_wide[mds->bsize];
+    const int hbs      = mi_size_wide[mds->bsize] >> 1;
+    const int has_rows = mi_row + hbs < pcs->ppcs->av1_cm->mi_rows;
+    const int has_cols = mi_col + hbs < pcs->ppcs->av1_cm->mi_cols;
+    // Full block and no NSQ shapes: only the square shape is tested
+    if (has_rows && has_cols && !ctx->nsq_geom_ctrls.enabled) {
+        shapes[0]   = PART_N;
+        *tot_shapes = 1;
+        return;
+    }
+    const uint16_t min_nsq = ctx->pd_pass == PD_PASS_1 && ctx->lpd1_ctrls.pd1_level != REGULAR_PD1 ? 8 : 4;
 
     // If block has no valid partitions (i.e. must be SPLIT) exit immediately.
     // For an incomplete block if SQ shape is not allowed, H or V may still be allowed, but only
