@@ -1322,7 +1322,8 @@ void svt_config_dtor(EbConfig* app_cfg) {
                 write_ivf_stream_header(app_cfg, app_cfg->frames_encoded);
             }
         }
-        fclose(app_cfg->bitstream_file);
+        // Flush only; the file is closed at process exit
+        fflush(app_cfg->bitstream_file);
         app_cfg->bitstream_file = NULL;
     }
 

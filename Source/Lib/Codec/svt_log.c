@@ -105,8 +105,9 @@ static ONCE_ROUTINE(logger_create) {
         ONCE_ROUTINE_EPILOG;
     }
 
+    // Default to warnings and errors; SVT_LOG overrides
     const char* log = getenv("SVT_LOG");
-    ctx->level      = SVT_AV1_LOG_INFO;
+    ctx->level      = SVT_AV1_LOG_WARN;
     if (log) {
         const int new_level = atoi(log);
         if (new_level >= SVT_AV1_LOG_ALL && new_level <= SVT_AV1_LOG_DEBUG) {

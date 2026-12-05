@@ -7375,6 +7375,11 @@ void svt_aom_sig_deriv_enc_dec_common(SequenceControlSet* scs, PictureControlSet
     ctx->disallow_8x8 = allintra ? svt_aom_get_disallow_8x8_allintra()
         : rtc_tune               ? svt_aom_get_disallow_8x8_rtc(enc_mode, b64_geom->width, b64_geom->height)
                                  : svt_aom_get_disallow_8x8_default();
+    // M10 still image: no 8x8 below QP 10, unless the SB size requires it
+    if (allintra && enc_mode > ENC_M9 && pcs->ppcs->picture_qp < 10 &&
+        !dimensions_require_8x8(b64_geom->width, b64_geom->height)) {
+        ctx->disallow_8x8 = true;
+    }
     ctx->disallow_4x4 = pcs->pic_disallow_4x4;
     // Set max block-size
     allintra       ? get_max_block_size_allintra(pcs, ctx)
