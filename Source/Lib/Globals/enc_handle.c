@@ -4474,9 +4474,9 @@ static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration*
     scs->static_config.intra_refresh_type = config_struct->intra_refresh_type;
     scs->static_config.enc_mode           = config_struct->enc_mode;
     if (scs->allintra) {
-        if (scs->static_config.enc_mode > ENC_M10) {
-            SVT_WARN("Preset M%d is mapped to M10.\n", scs->static_config.enc_mode);
-            scs->static_config.enc_mode = ENC_M10;
+        if (scs->static_config.enc_mode > ENC_M11) {
+            SVT_WARN("Preset M%d is mapped to M11.\n", scs->static_config.enc_mode);
+            scs->static_config.enc_mode = ENC_M11;
         }
     }
 

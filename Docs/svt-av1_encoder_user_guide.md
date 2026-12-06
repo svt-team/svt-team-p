@@ -177,6 +177,6 @@ Low delay CBR with the real-time settings, presets 7 to 13 (13 is experimental):
 `SvtAv1EncApp -i input.y4m --rtc 1 --rc 2 --tbr 1000 --preset 10 -b output.ivf`
 
 #### Images
-Still-picture coding, presets up to 10:
+Still-picture coding, presets up to 11:
 
 `SvtAv1EncApp -i input.y4m --avif 1 --crf 30 --preset 9 -b output.ivf`
