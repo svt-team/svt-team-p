@@ -1215,9 +1215,7 @@ typedef struct ModeDecisionContext {
     NsqSearchCtrls      nsq_search_ctrls;
     DepthEarlyExitCtrls depth_early_exit_ctrls;
     RdoqCtrls           rdoq_ctrls;
-#if CONFIG_ENABLE_FAST_DECODE_3
     DecCostCtrls dec_cost_ctrls;
-#endif
     CoeffShavingCtrls    coeff_shaving_ctrls;
     uint8_t              disallow_8x8;
     uint8_t              disallow_4x4;
@@ -1390,13 +1388,11 @@ static INLINE bool get_pd0_fullpel_var(const ModeDecisionContext* ctx, MvReferen
     return true;
 }
 
-#if CONFIG_ENABLE_FAST_DECODE_3
 // Decoder-complexity rate of the coarse luma coefficient-rate estimates that only use the eob.
 // Only call when ctx->dec_cost_ctrls.enabled.
 static INLINE uint64_t svt_aom_dec_cost_eob_rate(const ModeDecisionContext* ctx, uint32_t eob) {
     return (uint64_t)ctx->dec_cost_ctrls.pos_rate * eob;
 }
-#endif
 
 /**************************************
  * Extern Function Declarations

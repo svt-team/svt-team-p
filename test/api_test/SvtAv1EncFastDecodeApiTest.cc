@@ -16,11 +16,11 @@
  * @brief Encodes still images with fast_decode 3 and checks the coding tools
  *        signalled in the sequence and frame headers.
  *
- * fast_decode 3 turns CDEF, loop restoration and filter intra off and
- * quantization matrices on for still images (avif), unless the option was set
- * explicitly. Other encodes must be identical to fast_decode 2. fast_decode 3
- * is experimental: without the ENABLE_FAST_DECODE_3 build option it must be
- * rejected.
+ * fast_decode 3 adds decode-speed settings that follow the QP to fast_decode 2
+ * for still images (all-intra coding) from M7 up, e.g. quantization matrices
+ * (level 8 at QPs 11-27, 5 from QP 28); options holding a non-default value
+ * are left as set. Below M7, and for other encodes, the stream must be
+ * identical to fast_decode 2.
  ******************************************************************************/
 
 #include <cstdint>
@@ -61,16 +61,15 @@ struct Option {
 };
 
 struct EncodeParams {
-    EncodeParams(uint8_t fd, bool still,
+    EncodeParams(uint8_t fd, bool still, uint32_t q = 30,
                  std::vector<Option> opts = std::vector<Option>())
-        : fast_decode(fd), avif(still), parsed(opts) {
+        : fast_decode(fd), avif(still), qp(q), parsed(opts) {
     }
     uint8_t fast_decode;
     bool avif;
+    uint32_t qp;
     std::vector<Option> parsed;
-    // direct assignments, applied after the parsed options
-    int enable_qm = -1;
-    uint8_t user_opts = 0;
+    int8_t enc_mode = 6;
 };
 
 std::vector<uint8_t> encode(const EncodeParams& prm) {
@@ -82,8 +81,8 @@ std::vector<uint8_t> encode(const EncodeParams& prm) {
     cfg.source_height = kHeight;
     cfg.frame_rate_numerator = 30;
     cfg.frame_rate_denominator = 1;
-    cfg.enc_mode = 6;
-    cfg.qp = 30;
+    cfg.enc_mode = prm.enc_mode;
+    cfg.qp = prm.qp;
     cfg.rate_control_mode = SVT_AV1_RC_MODE_CQP_OR_CRF;
     cfg.avif = prm.avif;
     cfg.fast_decode = prm.fast_decode;
@@ -93,10 +92,6 @@ std::vector<uint8_t> encode(const EncodeParams& prm) {
                   svt_av1_enc_parse_parameter(&cfg, o.name, o.value))
             << o.name;
     }
-    if (prm.enable_qm >= 0) {
-        cfg.enable_qm = prm.enable_qm != 0;
-    }
-    cfg.fast_decode_user_opts |= prm.user_opts;
     EXPECT_EQ(EB_ErrorNone, svt_av1_enc_set_parameter(enc, &cfg));
     EXPECT_EQ(EB_ErrorNone, svt_av1_enc_init(enc));
 
@@ -188,6 +183,8 @@ struct Headers {
     uint32_t enable_cdef = 0;
     uint32_t enable_restoration = 0;
     uint32_t using_qmatrix = 0;
+    uint32_t qm_y = 0;
+    uint32_t qm_u = 0;
 };
 
 Headers parse(const std::vector<uint8_t>& bs) {
@@ -327,6 +324,10 @@ Headers parse(const std::vector<uint8_t>& bs) {
                 }
             }
             h.using_qmatrix = r.f(1);
+            if (h.using_qmatrix) {
+                h.qm_y = r.f(4);
+                h.qm_u = r.f(4);
+            }
             h.found_frame = true;
         }
         pos += (size_t)size;
@@ -350,46 +351,42 @@ TEST(SvtAv1FastDecodeApiTest, Level2StillImageKeepsTools) {
     EXPECT_EQ(0u, h.using_qmatrix);
 }
 
-#if CONFIG_ENABLE_FAST_DECODE_3
-TEST(SvtAv1FastDecodeApiTest, Level3StillImageTools) {
-    const Headers h = encode_and_parse(EncodeParams(3, true));
-    EXPECT_EQ(0u, h.enable_filter_intra);
-    EXPECT_EQ(0u, h.enable_cdef);
-    EXPECT_EQ(0u, h.enable_restoration);
+TEST(SvtAv1FastDecodeApiTest, Level3StillImageToolsQp20) {
+    EncodeParams prm(3, true, 20);
+    prm.enc_mode = 7;
+    const Headers h = encode_and_parse(prm);
     EXPECT_EQ(1u, h.using_qmatrix);
+    EXPECT_EQ(8u, h.qm_y);
+    EXPECT_EQ(8u, h.qm_u);
 }
 
-TEST(SvtAv1FastDecodeApiTest, Level3ParsedOptionsWin) {
-    const Headers h = encode_and_parse(
-        EncodeParams(3, true, {{"enable-cdef", "1"}, {"enable-qm", "0"}}));
-    EXPECT_EQ(1u, h.enable_cdef);
-    EXPECT_EQ(0u, h.using_qmatrix);
-    EXPECT_EQ(0u, h.enable_filter_intra);
-}
-
-TEST(SvtAv1FastDecodeApiTest, Level3DirectOptionsWithUserBitWin) {
-    EncodeParams direct(3, true);
-    direct.enable_qm = 0;
-    direct.user_opts = SVT_AV1_FD_USER_QM;
-    const Headers h = encode_and_parse(direct);
-    EXPECT_EQ(0u, h.using_qmatrix);
-    // the same stream as setting the option through the parser
-    EXPECT_TRUE(encode(direct) ==
-                encode(EncodeParams(3, true, {{"enable-qm", "0"}})));
-}
-
-TEST(SvtAv1FastDecodeApiTest, Level3DirectDefaultWithoutUserBitIsOverridden) {
-    EncodeParams direct(3, true);
-    direct.enable_qm = 0;
-    const Headers h = encode_and_parse(direct);
+TEST(SvtAv1FastDecodeApiTest, Level3StillImageToolsQp30) {
+    EncodeParams prm(3, true, 30);
+    prm.enc_mode = 7;
+    const Headers h = encode_and_parse(prm);
     EXPECT_EQ(1u, h.using_qmatrix);
+    EXPECT_EQ(5u, h.qm_y);
+    EXPECT_EQ(5u, h.qm_u);
 }
 
-TEST(SvtAv1FastDecodeApiTest,
-     Level3ExplicitValueEqualToLevel3ChoiceKeepsStream) {
-    // enable-qm 1 marks QM as explicit; the QM levels are still fast_decode 3's
-    EXPECT_TRUE(encode(EncodeParams(3, true)) ==
-                encode(EncodeParams(3, true, {{"enable-qm", "1"}})));
+TEST(SvtAv1FastDecodeApiTest, Level3SetOptionsWin) {
+    EncodeParams prm(3, true, 20,
+                     {{"qm-min", "9"}, {"qm-max", "9"}, {"chroma-qm-min", "9"},
+                      {"chroma-qm-max", "9"}});
+    prm.enc_mode = 7;
+    const Headers h = encode_and_parse(prm);
+    EXPECT_EQ(1u, h.using_qmatrix);
+    EXPECT_EQ(9u, h.qm_y);
+    EXPECT_EQ(9u, h.qm_u);
+}
+
+TEST(SvtAv1FastDecodeApiTest, Level3BelowM7MatchesLevel2) {
+    EncodeParams level2(2, true, 20), level3(3, true, 20);
+    level2.enc_mode = level3.enc_mode = 6;
+    const std::vector<uint8_t> bs2 = encode(level2);
+    ASSERT_FALSE(bs2.empty());
+    EXPECT_TRUE(bs2 == encode(level3))
+        << "fast_decode 3 below M7 must behave as fast_decode 2";
 }
 
 TEST(SvtAv1FastDecodeApiTest, Level3WithoutAvifMatchesLevel2) {
@@ -399,18 +396,5 @@ TEST(SvtAv1FastDecodeApiTest, Level3WithoutAvifMatchesLevel2) {
     EXPECT_TRUE(level2 == level3)
         << "fast_decode 3 without avif must behave as fast_decode 2";
 }
-#else
-TEST(SvtAv1FastDecodeApiTest, Level3RejectedWithoutBuildOption) {
-    EbComponentType* enc = nullptr;
-    EbSvtAv1EncConfiguration cfg{};
-    ASSERT_EQ(EB_ErrorNone, svt_av1_enc_init_handle(&enc, &cfg));
-    cfg.source_width = kWidth;
-    cfg.source_height = kHeight;
-    cfg.avif = true;
-    cfg.fast_decode = 3;
-    EXPECT_EQ(EB_ErrorBadParameter, svt_av1_enc_set_parameter(enc, &cfg));
-    EXPECT_EQ(EB_ErrorNone, svt_av1_enc_deinit_handle(enc));
-}
-#endif  // CONFIG_ENABLE_FAST_DECODE_3
 
 }  // namespace

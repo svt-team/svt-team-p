@@ -902,6 +902,10 @@ static void set_cdef_search_controls(PictureParentControlSet* pcs, uint8_t cdef_
     const bool          is_not_highest_layer = !frame_is_leaf(pcs);
     int                 i, j, sf_idx, second_pass_fs_num;
     cdef_ctrls->qp_strength_level = CDEF_QP_STRENGTH_OFF;
+    cdef_ctrls->dec_cost_y_q4     = 0;
+    cdef_ctrls->dec_cost_uv_q4    = 0;
+    cdef_ctrls->dec_cost_dir_q4   = 0;
+    cdef_ctrls->dec_cost_any_q4   = 0;
     switch (cdef_search_level) {
         // OFF
     case 0:
@@ -1188,6 +1192,36 @@ static void set_cdef_search_controls(PictureParentControlSet* pcs, uint8_t cdef_
         cdef_ctrls->use_reference_cdef_fs = 0;
         cdef_ctrls->qp_strength_level     = CDEF_QP_STRENGTH_YUV;
         cdef_ctrls->skip_th               = 0;
+        break;
+    case 11:
+        // Level 7 plus the decoder cost of CDEF filtering, in bits x 16 per filtered 8x8 block
+        // pf_set {0,15}
+        // sf_set {0,2}
+        cdef_ctrls->enabled                    = 1;
+        cdef_ctrls->first_pass_fs_num          = 2;
+        second_pass_fs_num                     = 1;
+        cdef_ctrls->default_second_pass_fs_num = cdef_ctrls->first_pass_fs_num * second_pass_fs_num;
+        cdef_ctrls->default_first_pass_fs[0]   = pf_gi[0];
+        cdef_ctrls->default_first_pass_fs[1]   = pf_gi[15];
+
+        cdef_ctrls->default_second_pass_fs[0]    = pf_gi[0] + 2;
+        cdef_ctrls->default_second_pass_fs[1]    = pf_gi[15] + 2;
+        cdef_ctrls->default_first_pass_fs_uv[0]  = cdef_ctrls->default_first_pass_fs[0];
+        cdef_ctrls->default_first_pass_fs_uv[1]  = cdef_ctrls->default_first_pass_fs[1];
+        cdef_ctrls->default_first_pass_fs_uv[2]  = -1; // if using search_best_ref_fs, set at least 3 filters
+        cdef_ctrls->default_second_pass_fs_uv[0] = -1; // cdef_ctrls->default_second_pass_fs[0];
+        cdef_ctrls->default_second_pass_fs_uv[1] = -1; // cdef_ctrls->default_second_pass_fs[1];
+
+        cdef_ctrls->use_reference_cdef_fs = is_not_highest_layer ? 0 : 1;
+        cdef_ctrls->search_best_ref_fs    = is_base ? 0 : 1;
+        cdef_ctrls->subsampling_factor    = 4;
+        cdef_ctrls->skip_th               = 0;
+        cdef_ctrls->uv_from_y             = false;
+        cdef_ctrls->qp_strength_level     = CDEF_QP_STRENGTH_UV;
+        cdef_ctrls->dec_cost_y_q4              = 160 << 4;
+        cdef_ctrls->dec_cost_uv_q4             = 80 << 4;
+        cdef_ctrls->dec_cost_dir_q4            = 80 << 4;
+        cdef_ctrls->dec_cost_any_q4            = 80 << 4;
         break;
     default:
         assert(0);
@@ -2521,13 +2555,29 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
                 // For fd1/fd2, disable CDEF search if fd0 uses level 10 or 0
                 cdef_search_level = 10;
             }
-        } else {
+        } else if (fast_decode <= 2) {
             if (enc_mode <= ENC_M3) {
                 cdef_search_level = 3;
             } else if (enc_mode <= ENC_M5) {
                 cdef_search_level = 5;
             } else if (enc_mode <= ENC_M7) {
                 cdef_search_level = 7;
+            } else {
+                cdef_search_level = 0;
+            }
+        } else {
+            if (enc_mode <= ENC_M3) {
+                cdef_search_level = 3;
+            } else if (enc_mode <= ENC_M5) {
+                cdef_search_level = 5;
+            } else if (enc_mode <= ENC_M6) {
+                cdef_search_level = 7;
+            } else if (enc_mode <= ENC_M7) {
+                if (scs->static_config.qp <= 27) {
+                    cdef_search_level = 0;
+                } else {
+                    cdef_search_level = 11;
+                }
             } else {
                 cdef_search_level = 0;
             }
@@ -2549,8 +2599,14 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
         } else {
             cdef_recon_level = 3;
         }
-    } else {
+    } else if (fast_decode == 2) {
         cdef_recon_level = 3;
+    } else {
+        if (enc_mode <= ENC_M6) {
+            cdef_recon_level = 3;
+        } else {
+            cdef_recon_level = 4;
+        }
     }
     set_cdef_recon_controls(pcs, cdef_recon_level);
 
@@ -2855,6 +2911,106 @@ uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_
     return (sg > 0 || wn > 0);
 }
 
+// -1: quantization matrices not set
+int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+    int8_t qm_level;
+    if (fast_decode == 3) {
+        if (enc_mode <= ENC_M6) {
+            qm_level = -1;
+        } else {
+            if (qp <= 10) {
+                qm_level = 2;
+            } else if (qp <= 19) {
+                qm_level = 7;
+            } else if (qp <= 27) {
+                qm_level = 8;
+            } else {
+                qm_level = 5;
+            }
+        }
+    } else {
+        qm_level = -1;
+    }
+    return qm_level;
+}
+
+// 128: lambda not scaled
+uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+    uint16_t kf_lambda_scale;
+    if (fast_decode == 3) {
+        if (enc_mode <= ENC_M6) {
+            kf_lambda_scale = 128;
+        } else {
+            if (qp <= 10) {
+                kf_lambda_scale = 256;
+            } else if (qp <= 27) {
+                kf_lambda_scale = 160;
+            } else if (qp <= 35) {
+                kf_lambda_scale = 192;
+            } else {
+                kf_lambda_scale = 128;
+            }
+        }
+    } else {
+        kf_lambda_scale = 128;
+    }
+    return kf_lambda_scale;
+}
+
+uint8_t svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+    uint8_t dec_cost_level;
+    if (fast_decode == 3) {
+        if (enc_mode <= ENC_M6) {
+            dec_cost_level = 0;
+        } else {
+            if (qp <= 10) {
+                dec_cost_level = 1;
+            } else if (qp <= 27) {
+                dec_cost_level = 0;
+            } else if (qp <= 35) {
+                dec_cost_level = 2;
+            } else if (qp <= 43) {
+                dec_cost_level = 3;
+            } else {
+                dec_cost_level = 0;
+            }
+        }
+    } else {
+        dec_cost_level = 0;
+    }
+    return dec_cost_level;
+}
+
+void svt_aom_set_dec_cost_ctrls(DecCostCtrls* ctrls, uint8_t dec_cost_level) {
+    switch (dec_cost_level) {
+    case 0:
+        ctrls->enabled      = false;
+        ctrls->pos_rate     = 0;
+        ctrls->txsplit_rate = 0;
+        ctrls->blk_rate     = 0;
+        break;
+    case 1:
+        ctrls->enabled      = true;
+        ctrls->pos_rate     = 2 << AV1_PROB_COST_SHIFT;
+        ctrls->txsplit_rate = 8 << AV1_PROB_COST_SHIFT;
+        ctrls->blk_rate     = 32 << AV1_PROB_COST_SHIFT;
+        break;
+    case 2:
+        ctrls->enabled      = true;
+        ctrls->pos_rate     = (1 << AV1_PROB_COST_SHIFT) / 2;
+        ctrls->txsplit_rate = 2 << AV1_PROB_COST_SHIFT;
+        ctrls->blk_rate     = 8 << AV1_PROB_COST_SHIFT;
+        break;
+    case 3:
+        ctrls->enabled      = true;
+        ctrls->pos_rate     = (1 << AV1_PROB_COST_SHIFT) / 4;
+        ctrls->txsplit_rate = 1 << AV1_PROB_COST_SHIFT;
+        ctrls->blk_rate     = 4 << AV1_PROB_COST_SHIFT;
+        break;
+    default: assert(0); break;
+    }
+}
+
 /******************************************************
 * Derive Pre-Analysis settings for OQ for pcs
 Input   : encoder mode and tune
@@ -2919,12 +3075,8 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
         : rtc_tune                          ? get_filter_intra_level_rtc()
                                             : get_filter_intra_level_default(enc_mode);
 
-#if CONFIG_ENABLE_FAST_DECODE_3
     // Filter intra is slow to reconstruct; off when decoder-complexity RD terms are on
     scs->seq_header.filter_intra_level = is_filter_intra_used && !scs->dec_cost_ctrls.enabled ? 1 : 0;
-#else
-    scs->seq_header.filter_intra_level = is_filter_intra_used ? 1 : 0;
-#endif
 #else
     scs->seq_header.filter_intra_level = 0;
 #endif
@@ -10163,14 +10315,38 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     //MFMV
     mfmv_controls(pcs, 0);
     // Set RDOQ level
-    if (enc_mode <= ENC_M5) {
-        pcs->rdoq_level = 1;
-    } else if (pcs->coeff_lvl == HIGH_LVL) {
-        pcs->rdoq_level = 0;
-    } else if (pcs->coeff_lvl == NORMAL_LVL) {
-        pcs->rdoq_level = 3;
+    if (fast_decode == 3) {
+        if (enc_mode <= ENC_M5) {
+            pcs->rdoq_level = 1;
+        } else if (enc_mode <= ENC_M6) {
+            if (pcs->coeff_lvl == HIGH_LVL) {
+                pcs->rdoq_level = 0;
+            } else if (pcs->coeff_lvl == NORMAL_LVL) {
+                pcs->rdoq_level = 3;
+            } else {
+                pcs->rdoq_level = 2;
+            }
+        } else {
+            if (scs->static_config.qp <= 10) {
+                pcs->rdoq_level = 1;
+            } else if (pcs->coeff_lvl == HIGH_LVL) {
+                pcs->rdoq_level = 0;
+            } else if (pcs->coeff_lvl == NORMAL_LVL) {
+                pcs->rdoq_level = 3;
+            } else {
+                pcs->rdoq_level = 2;
+            }
+        }
     } else {
-        pcs->rdoq_level = 2;
+        if (enc_mode <= ENC_M5) {
+            pcs->rdoq_level = 1;
+        } else if (pcs->coeff_lvl == HIGH_LVL) {
+            pcs->rdoq_level = 0;
+        } else if (pcs->coeff_lvl == NORMAL_LVL) {
+            pcs->rdoq_level = 3;
+        } else {
+            pcs->rdoq_level = 2;
+        }
     }
 
     pcs->coeff_shaving_level = 0;
@@ -10193,11 +10369,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         rtime_alloc_ec_ctx_array(pcs, all_sb);
     }
 
-#if CONFIG_ENABLE_FAST_DECODE_3
     pcs->pic_filter_intra_level = scs->dec_cost_ctrls.enabled ? 0 : get_filter_intra_level_allintra(enc_mode);
-#else
-    pcs->pic_filter_intra_level = get_filter_intra_level_allintra(enc_mode);
-#endif
     if (pcs->enc_mode <= ENC_M8) {
         pcs->ppcs->use_accurate_part_ctx = true;
     } else {
@@ -10223,18 +10395,35 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->cand_reduction_level = 0;
 
     // Set the level for the txt search
-    if (enc_mode <= ENC_M3) {
-        pcs->txt_level = 2;
-    } else if (enc_mode <= ENC_M5) {
-        pcs->txt_level = 3;
-    } else if (enc_mode <= ENC_M6) {
-        pcs->txt_level = 8;
-    } else if (enc_mode <= ENC_M8) {
-        pcs->txt_level = 10;
+    if (fast_decode == 3) {
+        if (enc_mode <= ENC_M3) {
+            pcs->txt_level = 2;
+        } else if (enc_mode <= ENC_M5) {
+            pcs->txt_level = 3;
+        } else if (enc_mode <= ENC_M6) {
+            pcs->txt_level = 8;
+        } else if (enc_mode <= ENC_M8) {
+            if (scs->static_config.qp <= 10) {
+                pcs->txt_level = 0;
+            } else {
+                pcs->txt_level = 10;
+            }
+        } else {
+            pcs->txt_level = 0;
+        }
     } else {
-        pcs->txt_level = 0;
+        if (enc_mode <= ENC_M3) {
+            pcs->txt_level = 2;
+        } else if (enc_mode <= ENC_M5) {
+            pcs->txt_level = 3;
+        } else if (enc_mode <= ENC_M6) {
+            pcs->txt_level = 8;
+        } else if (enc_mode <= ENC_M8) {
+            pcs->txt_level = 10;
+        } else {
+            pcs->txt_level = 0;
+        }
     }
-
     // Set the level for the txt shortcut feature
     pcs->tx_shortcut_level    = 0;
     pcs->pd0_cost_bias_weight = 0;

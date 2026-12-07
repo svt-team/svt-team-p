@@ -416,12 +416,10 @@ static AOM_FORCE_INLINE int32_t av1_cost_coeffs_txb_loop_cost_eob(
     /* Optimized Loop, omitted first (eob - 1) and last (0) index */
     // Estimate the rate of the first(eob / fast_coeff_est_level) coeff(s), DC and last coeff only
     int32_t c_start = MIN(eob - 2, eob / MAX(1, (int)(md_ctx->mds_fast_coeff_est_level - md_ctx->mds_subres_step)));
-#if CONFIG_ENABLE_FAST_DECODE_3
     // Decoder-complexity rate of the positions this estimate skips (c_start + 1 .. eob - 2)
     if (md_ctx->dec_cost_ctrls.enabled && c_start < eob - 2) {
         cost += md_ctx->dec_cost_ctrls.pos_rate * (eob - 2 - c_start);
     }
-#endif
     if (c_start < 1) {
         return cost;
     }
@@ -1608,7 +1606,6 @@ void svt_aom_full_cost(PictureControlSet* pcs, ModeDecisionContext* ctx, ModeDec
         assert(ctx->md_stage == MD_STAGE_3);
         *(cand_bf->full_cost_ssim) = RDCOST(lambda, mode_rate, mode_ssim_distortion);
     }
-#if CONFIG_ENABLE_FAST_DECODE_3
     // Decoder-complexity cost of the additional luma transform blocks; affects decisions only, not total_rate
     if (ctx->dec_cost_ctrls.enabled) {
         const uint32_t txb_count = tx_blocks_per_depth[ctx->blk_geom->bsize][cand_bf->cand->block_mi.tx_depth];
@@ -1620,7 +1617,6 @@ void svt_aom_full_cost(PictureControlSet* pcs, ModeDecisionContext* ctx, ModeDec
             }
         }
     }
-#endif
     return;
 }
 

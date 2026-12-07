@@ -634,6 +634,13 @@ typedef struct CdefSearchControls {
     bool uv_from_y;
     // Plane scope for QP-based strength prediction.
     CdefQpStrengthLevel qp_strength_level;
+    // Decoder cost of CDEF filtering in the strength choice, bits x 16 per filtered 8x8 block (all 0 = off): luma
+    // filter, chroma filters (both planes), direction search (once per block when either plane has a primary
+    // strength) and the per-block work of either plane (block loop, edge backups, padding)
+    uint16_t dec_cost_y_q4;
+    uint16_t dec_cost_uv_q4;
+    uint16_t dec_cost_dir_q4;
+    uint16_t dec_cost_any_q4;
 } CdefSearchControls;
 
 typedef struct CdefReconControls {
