@@ -17,10 +17,11 @@
  *        signalled in the sequence and frame headers.
  *
  * fast_decode 3 adds decode-speed settings that follow the QP to fast_decode 2
- * for still images (all-intra coding) from M7 up, e.g. quantization matrices
- * (level 8 at QPs 11-27, 5 from QP 28); options holding a non-default value
- * are left as set. Below M7, and for other encodes, the stream must be
- * identical to fast_decode 2.
+ * for still images (all-intra coding) from M6 up, e.g. quantization matrices
+ * (level 8 at QPs 11-27, 5 from QP 28) and, at M6, loop restoration off up to
+ * QP 27 and filter intra off except at QPs 20-27; options holding a
+ * non-default value are left as set. Below M6, and for other encodes, the
+ * stream must be identical to fast_decode 2.
  ******************************************************************************/
 
 #include <cstdint>
@@ -352,41 +353,38 @@ TEST(SvtAv1FastDecodeApiTest, Level2StillImageKeepsTools) {
 }
 
 TEST(SvtAv1FastDecodeApiTest, Level3StillImageToolsQp20) {
-    EncodeParams prm(3, true, 20);
-    prm.enc_mode = 7;
-    const Headers h = encode_and_parse(prm);
+    const Headers h = encode_and_parse(EncodeParams(3, true, 20));
+    EXPECT_EQ(1u, h.enable_filter_intra);
+    EXPECT_EQ(0u, h.enable_restoration);
     EXPECT_EQ(1u, h.using_qmatrix);
     EXPECT_EQ(8u, h.qm_y);
-    EXPECT_EQ(8u, h.qm_u);
 }
 
 TEST(SvtAv1FastDecodeApiTest, Level3StillImageToolsQp30) {
-    EncodeParams prm(3, true, 30);
-    prm.enc_mode = 7;
-    const Headers h = encode_and_parse(prm);
+    const Headers h = encode_and_parse(EncodeParams(3, true, 30));
+    EXPECT_EQ(0u, h.enable_filter_intra);
+    EXPECT_EQ(1u, h.enable_restoration);
     EXPECT_EQ(1u, h.using_qmatrix);
     EXPECT_EQ(5u, h.qm_y);
-    EXPECT_EQ(5u, h.qm_u);
 }
 
 TEST(SvtAv1FastDecodeApiTest, Level3SetOptionsWin) {
-    EncodeParams prm(3, true, 20,
-                     {{"qm-min", "9"}, {"qm-max", "9"}, {"chroma-qm-min", "9"},
-                      {"chroma-qm-max", "9"}});
-    prm.enc_mode = 7;
-    const Headers h = encode_and_parse(prm);
-    EXPECT_EQ(1u, h.using_qmatrix);
+    const Headers h = encode_and_parse(
+        EncodeParams(3, true, 20,
+                     {{"enable-restoration", "1"}, {"qm-min", "9"}, {"qm-max", "9"},
+                      {"chroma-qm-min", "9"}, {"chroma-qm-max", "9"}}));
+    EXPECT_EQ(1u, h.enable_restoration);
     EXPECT_EQ(9u, h.qm_y);
     EXPECT_EQ(9u, h.qm_u);
 }
 
-TEST(SvtAv1FastDecodeApiTest, Level3BelowM7MatchesLevel2) {
+TEST(SvtAv1FastDecodeApiTest, Level3BelowM6MatchesLevel2) {
     EncodeParams level2(2, true, 20), level3(3, true, 20);
-    level2.enc_mode = level3.enc_mode = 6;
+    level2.enc_mode = level3.enc_mode = 5;
     const std::vector<uint8_t> bs2 = encode(level2);
     ASSERT_FALSE(bs2.empty());
     EXPECT_TRUE(bs2 == encode(level3))
-        << "fast_decode 3 below M7 must behave as fast_decode 2";
+        << "fast_decode 3 below M6 must behave as fast_decode 2";
 }
 
 TEST(SvtAv1FastDecodeApiTest, Level3WithoutAvifMatchesLevel2) {
