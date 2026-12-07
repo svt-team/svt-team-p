@@ -1223,6 +1223,38 @@ static void set_cdef_search_controls(PictureParentControlSet* pcs, uint8_t cdef_
         cdef_ctrls->dec_cost_dir_q4            = 80 << 4;
         cdef_ctrls->dec_cost_any_q4            = 80 << 4;
         break;
+    case 12:
+        // Level 5 plus the decoder cost of CDEF filtering, in bits x 16 per filtered 8x8 block
+        // pf_set {0,7,15}
+        // sf_set {0,2}
+        cdef_ctrls->enabled                    = 1;
+        cdef_ctrls->first_pass_fs_num          = 3;
+        second_pass_fs_num                     = 1;
+        cdef_ctrls->default_second_pass_fs_num = cdef_ctrls->first_pass_fs_num * second_pass_fs_num;
+        cdef_ctrls->default_first_pass_fs[0]   = pf_gi[0];
+        cdef_ctrls->default_first_pass_fs[1]   = pf_gi[7];
+        cdef_ctrls->default_first_pass_fs[2]   = pf_gi[15];
+
+        cdef_ctrls->default_second_pass_fs[0] = pf_gi[0] + 2;
+        cdef_ctrls->default_second_pass_fs[1] = pf_gi[7] + 2;
+        cdef_ctrls->default_second_pass_fs[2] = pf_gi[15] + 2;
+        for (i = 0; i < cdef_ctrls->first_pass_fs_num; i++) {
+            cdef_ctrls->default_first_pass_fs_uv[i] = cdef_ctrls->default_first_pass_fs[i];
+        }
+        for (i = 0; i < cdef_ctrls->default_second_pass_fs_num; i++) {
+            cdef_ctrls->default_second_pass_fs_uv[i] = -1; // cdef_ctrls->default_second_pass_fs[i];
+        }
+        cdef_ctrls->use_reference_cdef_fs = 0;
+        cdef_ctrls->search_best_ref_fs    = is_not_highest_layer ? 0 : 1;
+        cdef_ctrls->subsampling_factor    = 1;
+        cdef_ctrls->skip_th               = 0;
+        cdef_ctrls->uv_from_y             = false;
+        cdef_ctrls->qp_strength_level     = CDEF_QP_STRENGTH_OFF;
+        cdef_ctrls->dec_cost_y_q4              = 160 << 4;
+        cdef_ctrls->dec_cost_uv_q4             = 80 << 4;
+        cdef_ctrls->dec_cost_dir_q4            = 80 << 4;
+        cdef_ctrls->dec_cost_any_q4            = 80 << 4;
+        break;
     default:
         assert(0);
         break;
@@ -1433,8 +1465,18 @@ static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fa
             wn_filter_lvl = 3;
         } else if (enc_mode <= ENC_M3) {
             wn_filter_lvl = 3;
-        } else if (enc_mode <= ENC_M5) {
+        } else if (enc_mode <= ENC_M4) {
             wn_filter_lvl = 4;
+        } else if (enc_mode <= ENC_M5) {
+            if (qp <= 10) {
+                wn_filter_lvl = 5;
+            } else if (qp <= 27) {
+                wn_filter_lvl = 0;
+            } else if (qp <= 43) {
+                wn_filter_lvl = 4;
+            } else {
+                wn_filter_lvl = 0;
+            }
         } else if (enc_mode <= ENC_M6) {
             if (qp <= 27) {
                 wn_filter_lvl = 0;
@@ -2587,8 +2629,14 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
         } else {
             if (enc_mode <= ENC_M3) {
                 cdef_search_level = 3;
-            } else if (enc_mode <= ENC_M5) {
+            } else if (enc_mode <= ENC_M4) {
                 cdef_search_level = 5;
+            } else if (enc_mode <= ENC_M5) {
+                if (scs->static_config.qp <= 27) {
+                    cdef_search_level = 0;
+                } else {
+                    cdef_search_level = 12;
+                }
             } else if (enc_mode <= ENC_M7) {
                 if (scs->static_config.qp <= 27) {
                     cdef_search_level = 0;
@@ -2619,7 +2667,7 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
     } else if (fast_decode == 2) {
         cdef_recon_level = 3;
     } else {
-        if (enc_mode <= ENC_M5) {
+        if (enc_mode <= ENC_M4) {
             cdef_recon_level = 3;
         } else {
             cdef_recon_level = 4;
@@ -2934,7 +2982,7 @@ uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_
 int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
     int8_t qm_level;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M5) {
+        if (enc_mode <= ENC_M4) {
             qm_level = -1;
         } else {
             if (qp <= 10) {
@@ -2955,7 +3003,7 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
 uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
     uint16_t kf_lambda_scale;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M5) {
+        if (enc_mode <= ENC_M4) {
             kf_lambda_scale = 128;
         } else {
             if (qp <= 10) {
@@ -2979,7 +3027,7 @@ uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_dec
 uint8_t svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
     uint8_t dec_cost_level;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M5) {
+        if (enc_mode <= ENC_M4) {
             dec_cost_level = 0;
         } else {
             if (qp <= 10) {
@@ -9268,7 +9316,7 @@ uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, u
     if (fast_decode == 3) {
         if (enc_mode <= ENC_M0) {
             filter_intra_level = 1;
-        } else if (enc_mode <= ENC_M5) {
+        } else if (enc_mode <= ENC_M4) {
             filter_intra_level = 2;
         } else if (enc_mode <= ENC_M6) {
             if (qp <= 19) {
@@ -10499,8 +10547,14 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     if (fast_decode == 3) {
         if (enc_mode <= ENC_M3) {
             pcs->txt_level = 2;
-        } else if (enc_mode <= ENC_M5) {
+        } else if (enc_mode <= ENC_M4) {
             pcs->txt_level = 3;
+        } else if (enc_mode <= ENC_M5) {
+            if (scs->static_config.qp <= 10) {
+                pcs->txt_level = 0;
+            } else {
+                pcs->txt_level = 3;
+            }
         } else if (enc_mode <= ENC_M6) {
             if (scs->static_config.qp <= 10) {
                 pcs->txt_level = 0;

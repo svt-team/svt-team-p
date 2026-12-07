@@ -17,10 +17,10 @@
  *        signalled in the sequence and frame headers.
  *
  * fast_decode 3 adds decode-speed settings that follow the QP to fast_decode 2
- * for still images (all-intra coding) from M6 up, e.g. quantization matrices
+ * for still images (all-intra coding) from M5 up, e.g. quantization matrices
  * (level 8 at QPs 11-27, 5 from QP 28) and, at M6, loop restoration off up to
  * QP 27 and filter intra off except at QPs 20-27; options holding a
- * non-default value are left as set. Below M6, and for other encodes, the
+ * non-default value are left as set. Below M5, and for other encodes, the
  * stream must be identical to fast_decode 2.
  ******************************************************************************/
 
@@ -378,13 +378,13 @@ TEST(SvtAv1FastDecodeApiTest, Level3SetOptionsWin) {
     EXPECT_EQ(9u, h.qm_u);
 }
 
-TEST(SvtAv1FastDecodeApiTest, Level3BelowM6MatchesLevel2) {
+TEST(SvtAv1FastDecodeApiTest, Level3BelowM5MatchesLevel2) {
     EncodeParams level2(2, true, 20), level3(3, true, 20);
-    level2.enc_mode = level3.enc_mode = 5;
+    level2.enc_mode = level3.enc_mode = 4;
     const std::vector<uint8_t> bs2 = encode(level2);
     ASSERT_FALSE(bs2.empty());
     EXPECT_TRUE(bs2 == encode(level3))
-        << "fast_decode 3 below M6 must behave as fast_decode 2";
+        << "fast_decode 3 below M5 must behave as fast_decode 2";
 }
 
 TEST(SvtAv1FastDecodeApiTest, Level3WithoutAvifMatchesLevel2) {
