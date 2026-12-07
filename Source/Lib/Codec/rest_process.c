@@ -89,7 +89,8 @@ EbErrorType svt_aom_rest_context_ctor(EbThreadContext* thread_ctx, const EbEncHa
 
     bool    is_16bit           = SVT_EFFECTIVE_IS_16BIT_PIPELINE(scs->is_16bit_pipeline);
     uint8_t enable_restoration = allintra
-        ? svt_aom_get_enable_restoration_allintra(config->enc_mode, config->enable_restoration_filtering)
+        ? svt_aom_get_enable_restoration_allintra(
+              config->enc_mode, config->enable_restoration_filtering, config->fast_decode, config->qp)
         : rtc_tune
         ? svt_aom_get_enable_restoration_rtc(
               config->enable_restoration_filtering, scs->input_resolution, config->fast_decode)

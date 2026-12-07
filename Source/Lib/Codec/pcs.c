@@ -432,7 +432,10 @@ EbErrorType pcs_update_param(PictureControlSet* pcs, int8_t enc_mode) {
     if ((is_16bit) || (SVT_EFFECTIVE_IS_16BIT_PIPELINE(scs->is_16bit_pipeline))) {
         svt_picture_buffer_desc_update(pcs->input_frame16bit, (EbPtr)&coeff_buffer_desc_init_data);
     }
-    if (allintra ? svt_aom_get_enable_restoration_allintra(enc_mode, scs->static_config.enable_restoration_filtering)
+    if (allintra ? svt_aom_get_enable_restoration_allintra(enc_mode,
+                                                           scs->static_config.enable_restoration_filtering,
+                                                           scs->static_config.fast_decode,
+                                                           scs->static_config.qp)
             : rtc_tune ? svt_aom_get_enable_restoration_rtc(scs->static_config.enable_restoration_filtering,
                                                             scs->input_resolution,
                                                             scs->static_config.fast_decode)
@@ -528,7 +531,9 @@ static EbErrorType picture_control_set_ctor(PictureControlSet* object_ptr, EbPtr
     object_ptr->scaled_input_pic                  = NULL;
     bool enable_restoration                       = allintra
         ? svt_aom_get_enable_restoration_allintra(init_data_ptr->enc_mode,
-                                                  init_data_ptr->static_config.enable_restoration_filtering)
+                                                  init_data_ptr->static_config.enable_restoration_filtering,
+                                                  init_data_ptr->static_config.fast_decode,
+                                                  init_data_ptr->static_config.qp)
         : rtc_tune ? svt_aom_get_enable_restoration_rtc(init_data_ptr->static_config.enable_restoration_filtering,
                                                         init_data_ptr->input_resolution,
                                                         init_data_ptr->static_config.fast_decode)

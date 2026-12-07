@@ -60,7 +60,8 @@ uint8_t svt_aom_get_enable_restoration_default(EncMode enc_mode, int8_t config_e
                                                uint8_t input_resolution, uint8_t fast_decode);
 uint8_t svt_aom_get_enable_restoration_rtc(int8_t config_enable_restoration, uint8_t input_resolution,
                                            uint8_t fast_decode);
-uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_enable_restoration);
+uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_enable_restoration, uint8_t fast_decode,
+                                                uint32_t qp);
 int8_t   svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
 uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
 uint8_t  svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
@@ -84,7 +85,7 @@ uint8_t svt_aom_get_nsq_search_level_allintra(PictureControlSet* pcs, EncMode en
 uint8_t get_inter_compound_level(EncMode enc_mode);
 uint8_t get_filter_intra_level_default(EncMode enc_mode);
 uint8_t get_filter_intra_level_rtc();
-uint8_t get_filter_intra_level_allintra(EncMode enc_mode);
+uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
 uint8_t svt_aom_get_inter_intra_level(EncMode enc_mode, uint8_t transition_present);
 uint8_t svt_aom_get_obmc_level(EncMode enc_mode, uint32_t qp, uint8_t seq_qp_mod);
 void    svt_aom_set_nsq_geom_ctrls(ModeDecisionContext* ctx, uint8_t nsq_geom_level, uint8_t* allow_HVA_HVB,
