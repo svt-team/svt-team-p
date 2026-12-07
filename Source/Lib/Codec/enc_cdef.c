@@ -798,8 +798,91 @@ uint64_t svt_search_one_dual_c(int* lev0, int* lev1, int nb_strengths, uint64_t*
  * start_gi : starting strength index for the search of the additional strengths.
  * end_gi : End index for the for the search of the additional strengths.
 */
+// Decoder cost of CDEF filtering for a (luma, chroma) strength pair on a 64x64 block (CdefSearchControls dec_cost_*)
+typedef struct CdefDecCost {
+    uint64_t* cdef_count_lambda; // per 64x64 block: number of 8x8 blocks with coefficients x lambda
+    uint64_t  luma_filter_cost; // bits x 16 per filtered 8x8 block
+    uint64_t  chroma_filter_cost;
+    uint64_t  dir_search_cost;
+    uint64_t  block_filter_cost; // luma or chroma filtered
+    uint8_t   filter_on[TOTAL_STRENGTHS];
+    uint8_t   has_primary[TOTAL_STRENGTHS];
+} CdefDecCost;
+
+static INLINE uint64_t get_cdef_dec_cost(const CdefDecCost* dec_cost, int32_t sb_idx, int32_t y_strength_idx,
+                                         int32_t uv_strength_idx) {
+    const bool y_on   = dec_cost->filter_on[y_strength_idx];
+    const bool uv_on  = dec_cost->filter_on[uv_strength_idx];
+    const bool dir_on = dec_cost->has_primary[y_strength_idx] || dec_cost->has_primary[uv_strength_idx];
+    uint64_t   cost   = 0;
+    if (y_on) {
+        cost += dec_cost->luma_filter_cost;
+    }
+    if (uv_on) {
+        cost += dec_cost->chroma_filter_cost;
+    }
+    if (dir_on) {
+        cost += dec_cost->dir_search_cost;
+    }
+    if (y_on || uv_on) {
+        cost += dec_cost->block_filter_cost;
+    }
+    return (dec_cost->cdef_count_lambda[sb_idx] * cost) >> 24;
+}
+
+static uint64_t search_one_dual_dec_cost(int* lev0, int* lev1, int nb_strengths, uint64_t** mse[2], int sb_count,
+                                         int start_gi, int end_gi, const CdefDecCost* dec_cost) {
+    uint64_t      tot_mse[TOTAL_STRENGTHS][TOTAL_STRENGTHS];
+    int32_t       i, j;
+    uint64_t      best_tot_mse    = (uint64_t)1 << 63;
+    int32_t       best_id0        = 0;
+    int32_t       best_id1        = 0;
+    const int32_t total_strengths = end_gi;
+    memset(tot_mse, 0, sizeof(tot_mse));
+    // Loop over the filter blocks in the frame
+    for (i = 0; i < sb_count; i++) {
+        int32_t  gi;
+        uint64_t best_mse = (uint64_t)1 << 63;
+        for (gi = 0; gi < nb_strengths; gi++) {
+            uint64_t curr = mse[0][i][lev0[gi]];
+            curr += mse[1][i][lev1[gi]];
+            curr += get_cdef_dec_cost(dec_cost, i, lev0[gi], lev1[gi]);
+            if (curr < best_mse) {
+                best_mse = curr;
+            }
+        }
+        for (j = start_gi; j < total_strengths; j++) {
+            int32_t k;
+            for (k = start_gi; k < total_strengths; k++) {
+                uint64_t best = best_mse;
+                uint64_t curr = mse[0][i][j];
+                curr += mse[1][i][k];
+                curr += get_cdef_dec_cost(dec_cost, i, j, k);
+                if (curr < best) {
+                    best = curr;
+                }
+                tot_mse[j][k] += best;
+            }
+        }
+    }
+    for (j = start_gi; j < total_strengths; j++) {
+        int32_t k;
+        for (k = start_gi; k < total_strengths; k++) {
+            if (tot_mse[j][k] < best_tot_mse) {
+                best_tot_mse = tot_mse[j][k];
+                best_id0     = j;
+                best_id1     = k;
+            }
+        }
+    }
+    lev0[nb_strengths] = best_id0;
+    lev1[nb_strengths] = best_id1;
+    return best_tot_mse;
+}
+
 static uint64_t joint_strength_search_dual(int32_t* best_lev0, int32_t* best_lev1, int32_t nb_strengths,
-                                           uint64_t** mse[2], int32_t sb_count, int32_t start_gi, int32_t end_gi) {
+                                           uint64_t** mse[2], int32_t sb_count, int32_t start_gi, int32_t end_gi,
+                                           const CdefDecCost* dec_cost) {
     uint64_t best_tot_mse;
     int32_t  i;
     best_tot_mse = (uint64_t)1 << 63;
@@ -815,7 +898,11 @@ static uint64_t joint_strength_search_dual(int32_t* best_lev0, int32_t* best_lev
     selected list of best (Luma_strength, Chroma_strength) pairs.
     */
     for (i = 0; i < nb_strengths; i++) {
-        best_tot_mse = svt_search_one_dual(best_lev0, best_lev1, i, mse, sb_count, start_gi, end_gi);
+        if (dec_cost) {
+            best_tot_mse = search_one_dual_dec_cost(best_lev0, best_lev1, i, mse, sb_count, start_gi, end_gi, dec_cost);
+        } else {
+            best_tot_mse = svt_search_one_dual(best_lev0, best_lev1, i, mse, sb_count, start_gi, end_gi);
+        }
     }
     /* Performing further refinements on the search based on the results
     from the step above. Trying to refine the greedy search by reconsidering each
@@ -826,7 +913,13 @@ static uint64_t joint_strength_search_dual(int32_t* best_lev0, int32_t* best_lev
             best_lev0[j] = best_lev0[j + 1];
             best_lev1[j] = best_lev1[j + 1];
         }
-        best_tot_mse = svt_search_one_dual(best_lev0, best_lev1, nb_strengths - 1, mse, sb_count, start_gi, end_gi);
+        if (dec_cost) {
+            best_tot_mse = search_one_dual_dec_cost(
+                best_lev0, best_lev1, nb_strengths - 1, mse, sb_count, start_gi, end_gi, dec_cost);
+        } else {
+            best_tot_mse = svt_search_one_dual(
+                best_lev0, best_lev1, nb_strengths - 1, mse, sb_count, start_gi, end_gi);
+        }
     }
     return best_tot_mse;
 }
@@ -985,6 +1078,34 @@ void finish_cdef_search(PictureControlSet* pcs) {
                           false);
     lambda   = full_lambda;
     sb_count = 0;
+    // Decoder cost of each (luma, chroma) pair, used by the frame-strength search and each block's choice. Needs the
+    // per-64x64 count of 8x8 blocks cached by the search (64x64 superblocks).
+    CdefDecCost  dec_cost_data = {NULL,
+                                  cdef_search_ctrls->dec_cost_y_q4,
+                                  cdef_search_ctrls->dec_cost_uv_q4,
+                                  cdef_search_ctrls->dec_cost_dir_q4,
+                                  cdef_search_ctrls->dec_cost_any_q4,
+                                  {0},
+                                  {0}};
+    CdefDecCost* dec_cost      = NULL;
+    if ((dec_cost_data.luma_filter_cost | dec_cost_data.chroma_filter_cost | dec_cost_data.dir_search_cost |
+         dec_cost_data.block_filter_cost) &&
+        pcs->scs->super_block_size == 64) {
+        dec_cost_data.cdef_count_lambda = (uint64_t*)malloc(sizeof(uint64_t) * nvfb * nhfb);
+        if (dec_cost_data.cdef_count_lambda) {
+            dec_cost = &dec_cost_data;
+        }
+        for (int32_t fs_idx = 0; fs_idx < end_gi; fs_idx++) {
+            int32_t fs;
+            if (fs_idx < first_pass_fs_num) {
+                fs = cdef_search_ctrls->default_first_pass_fs[fs_idx];
+            } else {
+                fs = cdef_search_ctrls->default_second_pass_fs[fs_idx - first_pass_fs_num];
+            }
+            dec_cost_data.filter_on[fs_idx]   = fs != 0;
+            dec_cost_data.has_primary[fs_idx] = (fs >> 2) != 0;
+        }
+    }
 
     for (fbr = 0; fbr < nvfb; ++fbr) {
         for (fbc = 0; fbc < nhfb; ++fbc) {
@@ -1000,6 +1121,10 @@ void finish_cdef_search(PictureControlSet* pcs) {
             mse[0][sb_count]   = pcs->mse_seg[0][fbr * nhfb + fbc];
             mse[1][sb_count]   = pcs->mse_seg[1][fbr * nhfb + fbc];
             sb_index[sb_count] = MI_SIZE_64X64 * fbr * pcs->mi_stride + MI_SIZE_64X64 * fbc;
+            if (dec_cost) {
+                const uint64_t cdef_count             = pcs->cdef_fb_list[fbr * nhfb + fbc].cdef_count;
+                dec_cost->cdef_count_lambda[sb_count] = cdef_count * lambda;
+            }
             sb_count++;
         }
     }
@@ -1062,7 +1187,7 @@ void finish_cdef_search(PictureControlSet* pcs) {
         int32_t best_lev1[CDEF_MAX_STRENGTHS] = {0};
         nb_strengths                          = 1 << i;
         uint64_t tot_mse                      = joint_strength_search_dual(
-            best_lev0, best_lev1, nb_strengths, mse, sb_count, start_gi, end_gi);
+            best_lev0, best_lev1, nb_strengths, mse, sb_count, start_gi, end_gi, dec_cost);
 
         const int      total_bits = sb_count * i + nb_strengths * CDEF_STRENGTH_BITS * 2;
         const uint64_t cost       = RDCOST(lambda, av1_cost_literal(total_bits), tot_mse * 16);
@@ -1090,6 +1215,10 @@ void finish_cdef_search(PictureControlSet* pcs) {
         for (gi = 0; gi < ppcs->nb_cdef_strengths; gi++) {
             uint64_t curr = mse[0][i][frm_hdr->cdef_params.cdef_y_strength[gi]] +
                 mse[1][i][frm_hdr->cdef_params.cdef_uv_strength[gi]];
+            if (dec_cost) {
+                curr += get_cdef_dec_cost(
+                    dec_cost, i, frm_hdr->cdef_params.cdef_y_strength[gi], frm_hdr->cdef_params.cdef_uv_strength[gi]);
+            }
             if (curr < best_mse) {
                 best_gi  = gi;
                 best_mse = curr;
@@ -1113,4 +1242,5 @@ void finish_cdef_search(PictureControlSet* pcs) {
     }
 
     frm_hdr->cdef_params.cdef_damping = CDEF_DAMPING_FROM_QP(frm_hdr->quantization_params.base_q_idx);
+    free(dec_cost_data.cdef_count_lambda);
 }

@@ -61,6 +61,10 @@ uint8_t svt_aom_get_enable_restoration_default(EncMode enc_mode, int8_t config_e
 uint8_t svt_aom_get_enable_restoration_rtc(int8_t config_enable_restoration, uint8_t input_resolution,
                                            uint8_t fast_decode);
 uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_enable_restoration);
+int8_t   svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
+uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
+uint8_t  svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
+void     svt_aom_set_dec_cost_ctrls(DecCostCtrls* ctrls, uint8_t dec_cost_level);
 void    svt_aom_set_dist_based_ref_pruning_controls(ModeDecisionContext* ctx, uint8_t dist_based_ref_pruning_level);
 bool    svt_aom_get_disallow_4x4_default(EncMode enc_mode);
 bool    svt_aom_get_disallow_4x4_rtc();
