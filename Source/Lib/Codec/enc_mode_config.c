@@ -7299,6 +7299,11 @@ static void get_max_block_size_allintra(PictureControlSet* pcs, ModeDecisionCont
         ctx->max_block_size = 16;
         return;
     }
+    // M11: allow 64x64 for complete SBs at QP 44+
+    if (enc_mode > ENC_M10 && pcs->ppcs->picture_qp >= 44) {
+        ctx->max_block_size = 64;
+        return;
+    }
     // M10: cap complete SBs at half the SB size below QP 35
     if (enc_mode > ENC_M9 && pcs->ppcs->picture_qp < 35) {
         ctx->max_block_size = pcs->scs->super_block_size >> 1;
@@ -7391,6 +7396,13 @@ void svt_aom_sig_deriv_enc_dec_common(SequenceControlSet* scs, PictureControlSet
         : rtc_tune ? get_max_block_size_rtc(pcs, ctx)
                    : get_max_block_size_default(pcs, ctx);
     set_depth_removal_level_controls(pcs, ctx, pcs->pic_depth_removal_level);
+    // M11 still image: no blocks below 64x64 for complete SBs at QP 44+
+    const SbGeom* sb_geom = &pcs->ppcs->sb_geom[ctx->sb_index];
+    if (allintra && enc_mode > ENC_M10 && pcs->ppcs->picture_qp >= 44 && sb_geom->width == scs->super_block_size &&
+        sb_geom->height == scs->super_block_size) {
+        ctx->depth_removal_ctrls.enabled              = 1;
+        ctx->depth_removal_ctrls.disallow_below_64x64 = 1;
+    }
     if (rtc_tune) {
         int lpd1_lvl = pcs->pic_lpd1_lvl;
         // For cyclic-refresh SBs signaled by negative delta-QP, use a conservative LPD1
