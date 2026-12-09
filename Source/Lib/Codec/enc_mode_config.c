@@ -6464,7 +6464,7 @@ static bool get_vlpd_txs_allowed_allintra(EncMode enc_mode, uint32_t picture_qp)
     if (enc_mode <= ENC_M10) {
         return picture_qp < 32;
     }
-    return picture_qp < 28;
+    return picture_qp < 21;
 }
 
 static void set_filter_intra_ctrls(ModeDecisionContext* ctx, uint8_t fi_lvl) {
@@ -10242,12 +10242,11 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->rdoq_level = 0;
     } else if (enc_mode <= ENC_M9) {
         pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 4 : 2;
-    } else if (enc_mode > ENC_M10 && ppcs->picture_qp < 10) {
-        // M11: no RDOQ below QP 10
+    } else if (enc_mode > ENC_M10 && ppcs->picture_qp < 28) {
+        // M11: no RDOQ below QP 28
         pcs->rdoq_level = 0;
     } else if (ppcs->picture_qp < 28) {
-        // M11: level 6 for low-coeff pictures too
-        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL || enc_mode > ENC_M10) ? 6 : 3;
+        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 6 : 3;
     } else {
         pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 5 : 3;
     }
