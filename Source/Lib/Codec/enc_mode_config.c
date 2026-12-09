@@ -10246,7 +10246,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         // M11: no RDOQ below QP 10
         pcs->rdoq_level = 0;
     } else if (ppcs->picture_qp < 28) {
-        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 6 : 3;
+        // M11: level 6 for low-coeff pictures too
+        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL || enc_mode > ENC_M10) ? 6 : 3;
     } else {
         pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 5 : 3;
     }
