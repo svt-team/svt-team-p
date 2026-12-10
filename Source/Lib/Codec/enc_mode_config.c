@@ -10445,6 +10445,9 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->pic_lpd1_lvl = 3;
     } else if (ppcs->picture_qp >= 28) {
         pcs->pic_lpd1_lvl = 1;
+    } else if (enc_mode > ENC_M10 && ppcs->picture_qp >= 21) {
+        // M11: light PD1 level 1 from QP 21
+        pcs->pic_lpd1_lvl = 1;
     } else {
         pcs->pic_lpd1_lvl = 0;
     }
