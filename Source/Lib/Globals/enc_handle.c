@@ -4411,22 +4411,35 @@ static void set_still_image_fast_decode(SequenceControlSet* scs, const EbSvtAv1E
 #endif // CONFIG_ENABLE_FAST_DECODE_3
 
 // Still image (M10 and faster): enable the quantization matrices, unless the application did, with one level for luma
-// and chroma set by the QP.
+// and chroma set by the preset and the QP.
 static void set_still_image_qm(SequenceControlSet* scs) {
     EbSvtAv1EncConfiguration* cfg = &scs->static_config;
     if (!scs->allintra || cfg->enc_mode <= ENC_M9 || cfg->enable_qm) {
         return;
     }
-    const uint8_t qm_flat = NUM_QM_LEVELS - 1; // flat quantizers: no quantization matrix
+    const EncMode enc_mode = SVT_ENC_MODE(cfg->enc_mode);
+    const uint8_t qm_flat  = NUM_QM_LEVELS - 1; // flat quantizers: no quantization matrix
     uint8_t       qm_level;
     if (cfg->qp < 11) {
         qm_level = qm_flat;
     } else if (cfg->qp < 20) {
-        qm_level = 10;
+        if (enc_mode <= ENC_M10) {
+            qm_level = 10;
+        } else {
+            qm_level = 6;
+        }
     } else if (cfg->qp < 28) {
-        qm_level = 7;
+        if (enc_mode <= ENC_M10) {
+            qm_level = 7;
+        } else {
+            qm_level = 4;
+        }
     } else {
-        qm_level = 2;
+        if (enc_mode <= ENC_M10) {
+            qm_level = 2;
+        } else {
+            qm_level = 0;
+        }
     }
     if (qm_level == qm_flat) {
         return;
