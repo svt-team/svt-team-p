@@ -92,7 +92,7 @@ if(LOG_QUIET)
     add_definitions(-DCONFIG_LOG_QUIET=1)
 endif()
 
-option(ENABLE_FAST_DECODE_3 "Build the experimental fast-decode 3 level (decode-speed settings for still images)" OFF)
+option(ENABLE_FAST_DECODE_3 "Build the experimental fast-decode 3 level (still images and random access)" OFF)
 if(ENABLE_FAST_DECODE_3)
     add_definitions(-DCONFIG_ENABLE_FAST_DECODE_3=1)
 endif()

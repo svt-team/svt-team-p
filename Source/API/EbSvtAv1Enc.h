@@ -681,7 +681,11 @@ typedef struct EbSvtAv1EncConfiguration {
     *    Level 2 plus, for still images (avif), CDEF and loop restoration off, quantization matrices on
     *    (luma 5, chroma 4), key-frame lambda scale 192, filter intra off and decoder-complexity RD terms.
     *    Options set through svt_av1_enc_parse_parameter() win; for options assigned directly, see
-    *    fast_decode_user_opts. Other encodes behave as level 2.
+    *    fast_decode_user_opts.
+    *    For random access at M5 and slower presets (above 360p): CDEF off, Wiener restoration on base-layer
+    *    frames only, MFMV off, a stronger zero-strength deblocking skip and a larger full-pel bias in the
+    *    sub-pel search (most on non-reference frames). CDEF and MFMV stay as set by the caller. Other
+    *    encodes behave as level 2.
     */
     uint8_t fast_decode;
     /* S-Frame interval (frames)

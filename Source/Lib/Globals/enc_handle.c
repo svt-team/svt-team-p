@@ -4365,7 +4365,12 @@ static void set_still_image_fast_decode(SequenceControlSet* scs, const EbSvtAv1E
         return;
     }
     if (!cfg->avif) {
-        SVT_INFO("fast-decode 3 only changes still-image (avif) encodes; using fast-decode 2\n");
+        if (cfg->fast_decode <= 2) {
+            SVT_INFO("fast-decode 3 only changes still-image (avif) and random-access encodes; using fast-decode 2\n");
+        } else if (cfg->enc_mode > ENC_M5) {
+            SVT_INFO("fast-decode 3 only changes random-access encodes at M5 and slower presets; "
+                     "using fast-decode 2\n");
+        }
         return;
     }
     if (!(user & SVT_AV1_FD_USER_CDEF) && config_struct->cdef_level == DEFAULT) {
@@ -4529,7 +4534,10 @@ static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration*
     // Decoder Optimization Flag
 #if CONFIG_ENABLE_FAST_DECODE_3
     // Library code sees fast_decode 3 as 2; set_still_image_fast_decode() adds the still-image settings
-    scs->static_config.fast_decode = config_struct->fast_decode == 3 ? 2 : config_struct->fast_decode;
+    const bool fd3_random_access = !scs->allintra && !scs->static_config.rtc &&
+        scs->static_config.pred_structure == RANDOM_ACCESS;
+    scs->static_config.fast_decode = config_struct->fast_decode == 3 && !fd3_random_access ? 2
+                                                                                           : config_struct->fast_decode;
 #else
     scs->static_config.fast_decode = config_struct->fast_decode;
 #endif

@@ -608,7 +608,7 @@ EbErrorType svt_av1_verify_settings(SequenceControlSet* scs) {
     }
 #if CONFIG_ENABLE_FAST_DECODE_3
     // fast_decode 3 is mapped to 2 in copy_api_from_app()
-    if (config->fast_decode > 2) {
+    if (config->fast_decode > 3) {
         SVT_ERROR(
             "Invalid fast decode flag [0 - 3, 0 for no decoder-targeted optimization], your "
             "input: %d\n",

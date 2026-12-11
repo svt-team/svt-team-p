@@ -949,7 +949,9 @@ ConfigDescription config_entry_specific[] = {
     {MFMV_ENABLE_NEW_TOKEN, "Motion Field Motion Vector control, default is -1 [-1: auto, 0-1]"},
     {DG_ENABLE_NEW_TOKEN, "Dynamic GoP control, default is 1 [0-1]"},
 #if CONFIG_ENABLE_FAST_DECODE_3
-    {FAST_DECODE_TOKEN, "Fast Decoder levels, default is 0 [0-3, 3: 2 plus still-image (avif) decode-speed settings]"},
+    {FAST_DECODE_TOKEN,
+     "Fast Decoder levels, default is 0 [0-3, 3: 2 plus decode-speed settings for still images (avif) and random "
+     "access at M5 and slower]"},
 #else
     {FAST_DECODE_TOKEN, "Fast Decoder levels, default is 0 [0-2]"},
 #endif

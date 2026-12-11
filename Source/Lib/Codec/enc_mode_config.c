@@ -1362,15 +1362,26 @@ static void svt_aom_set_sg_filter_ctrls(Av1Common* cm, uint8_t sg_filter_lvl) {
 }
 
 // Returns the level for Wiener restoration filter
-static uint8_t svt_aom_get_wn_filter_level_default(EncMode enc_mode, uint8_t input_resolution, bool is_not_last_layer) {
+static uint8_t svt_aom_get_wn_filter_level_default(EncMode enc_mode, uint8_t input_resolution, bool is_not_last_layer,
+                                                   bool is_base, uint8_t fast_decode) {
     uint8_t wn_filter_lvl = 0;
 
-    if (enc_mode <= ENC_M3) {
-        wn_filter_lvl = is_not_last_layer ? 4 : 0;
-    } else if (enc_mode <= ENC_M8) {
-        wn_filter_lvl = is_not_last_layer ? 5 : 0;
+    if (fast_decode <= 2 || input_resolution <= INPUT_SIZE_360p_RANGE) {
+        if (enc_mode <= ENC_M3) {
+            wn_filter_lvl = is_not_last_layer ? 4 : 0;
+        } else if (enc_mode <= ENC_M8) {
+            wn_filter_lvl = is_not_last_layer ? 5 : 0;
+        } else {
+            wn_filter_lvl = 0;
+        }
     } else {
-        wn_filter_lvl = 0;
+        if (enc_mode <= ENC_M5) {
+            wn_filter_lvl = is_base ? 6 : 0;
+        } else if (enc_mode <= ENC_M8) {
+            wn_filter_lvl = is_not_last_layer ? 5 : 0;
+        } else {
+            wn_filter_lvl = 0;
+        }
     }
     // Disable wiener restoration for resolutions 8K and above, unless allintra coding is used (due to memory constraints)
     if (input_resolution >= INPUT_SIZE_8K_RANGE) {
@@ -1500,8 +1511,23 @@ static uint8_t get_dlf_level_default(PictureControlSet* pcs, EncMode enc_mode, u
             dlf_level       = 0;
             modulation_mode = 3;
         }
-    } else { // fast-decode 2
+    } else if (fast_decode <= 2) { // fast-decode 2
         if (enc_mode <= ENC_M6) {
+            dlf_level = 4;
+        } else if (enc_mode <= ENC_M7) {
+            dlf_level       = 6;
+            modulation_mode = 3;
+        } else if (enc_mode <= ENC_M10) {
+            dlf_level       = is_not_last_layer ? 6 : 0;
+            modulation_mode = 3;
+        } else {
+            dlf_level       = is_not_last_layer ? 7 : 0;
+            modulation_mode = 3;
+        }
+    } else {
+        if (enc_mode <= ENC_M5) {
+            dlf_level = 8;
+        } else if (enc_mode <= ENC_M6) {
             dlf_level = 4;
         } else if (enc_mode <= ENC_M7) {
             dlf_level       = 6;
@@ -1657,6 +1683,17 @@ static void svt_aom_set_dlf_controls(PictureParentControlSet* pcs, uint8_t dlf_l
         ctrls->early_exit_convergence   = 0;
         ctrls->zero_filter_strength_lvl = 3;
         ctrls->prev_dlf_dist_th         = 0;
+        break;
+    case 8:
+        ctrls->enabled                  = 1;
+        ctrls->sb_based_dlf             = 0;
+        ctrls->pick_method              = LPF_PICK_FROM_FULL_IMAGE;
+        ctrls->dlf_avg                  = 1;
+        ctrls->use_ref_avg_y            = 1;
+        ctrls->use_ref_avg_uv           = 1;
+        ctrls->early_exit_convergence   = 1;
+        ctrls->zero_filter_strength_lvl = 3;
+        ctrls->prev_dlf_dist_th         = 10;
         break;
     default:
         assert(0);
@@ -2206,7 +2243,8 @@ void svt_aom_sig_deriv_multi_processes_default(SequenceControlSet* scs, PictureP
         svt_aom_derive_input_resolution(&init_input_resolution,
                                         scs->max_initial_input_luma_width * scs->max_initial_input_luma_height);
 
-        wn = svt_aom_get_wn_filter_level_default(enc_mode, init_input_resolution, is_not_last_layer);
+        wn = svt_aom_get_wn_filter_level_default(
+            enc_mode, init_input_resolution, is_not_last_layer, is_base, fast_decode);
         sg = svt_aom_get_sg_filter_level_default(enc_mode, init_input_resolution, fast_decode);
     }
 
@@ -2813,7 +2851,7 @@ uint8_t svt_aom_get_enable_restoration_default(EncMode enc_mode, int8_t config_e
 
     uint8_t wn = 0;
     for (int is_ref = 0; is_ref < 2; is_ref++) {
-        wn = svt_aom_get_wn_filter_level_default(enc_mode, input_resolution, is_ref);
+        wn = svt_aom_get_wn_filter_level_default(enc_mode, input_resolution, is_ref, is_ref, fast_decode);
         if (wn) {
             break;
         }
@@ -2989,7 +3027,18 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
 #endif
 
     if (scs->static_config.cdef_level == DEFAULT) {
-        scs->seq_header.cdef_level = 1;
+        ResolutionRange cdef_res;
+        svt_aom_derive_input_resolution(&cdef_res,
+                                        scs->max_initial_input_luma_width * scs->max_initial_input_luma_height);
+        if (scs->static_config.fast_decode <= 2 || cdef_res <= INPUT_SIZE_360p_RANGE) {
+            scs->seq_header.cdef_level = 1;
+        } else {
+            if (enc_mode <= ENC_M5) {
+                scs->seq_header.cdef_level = 0;
+            } else {
+                scs->seq_header.cdef_level = 1;
+            }
+        }
     } else {
         scs->seq_header.cdef_level = (uint8_t)(scs->static_config.cdef_level > 0);
     }
@@ -7592,6 +7641,25 @@ void svt_aom_sig_deriv_enc_dec_pd0(SequenceControlSet* scs, PictureControlSet* p
     ctx->approx_inter_rate = 1;
 }
 
+static int32_t get_fast_decode_subpel_bias_fp(PictureControlSet* pcs) {
+    const PictureParentControlSet* ppcs                 = pcs->ppcs;
+    const EncMode                  enc_mode             = SVT_ENC_MODE(pcs->enc_mode);
+    const uint8_t                  fast_decode          = pcs->scs->static_config.fast_decode;
+    const bool                     is_highest_ref_layer = ppcs->temporal_layer_index + 1 == ppcs->hierarchical_levels;
+    int32_t                        bias_fp              = 0;
+
+    if (fast_decode <= 2 || ppcs->input_resolution <= INPUT_SIZE_360p_RANGE) {
+        bias_fp = 0;
+    } else {
+        if (enc_mode <= ENC_M5) {
+            bias_fp = !ppcs->is_ref ? 200 : is_highest_ref_layer ? 130 : 110;
+        } else {
+            bias_fp = 0;
+        }
+    }
+    return bias_fp;
+}
+
 void svt_aom_sig_deriv_enc_dec_light_pd1_default(PictureControlSet* pcs, ModeDecisionContext* ctx) {
     Pd1Level                 lpd1_level       = ctx->lpd1_ctrls.pd1_level;
     PictureParentControlSet* ppcs             = pcs->ppcs;
@@ -7703,6 +7771,10 @@ void svt_aom_sig_deriv_enc_dec_light_pd1_default(PictureControlSet* pcs, ModeDec
     }
 
     md_subpel_me_controls(ctx, me_subpel_level);
+    const int32_t fd_bias_fp = get_fast_decode_subpel_bias_fp(pcs);
+    if (fd_bias_fp && ctx->md_subpel_me_ctrls.enabled) {
+        ctx->md_subpel_me_ctrls.bias_fp = MAX(ctx->md_subpel_me_ctrls.bias_fp, fd_bias_fp);
+    }
 
     uint8_t lpd1_tx_skip_decision_level;
 
@@ -8113,6 +8185,15 @@ void svt_aom_sig_deriv_enc_dec_default(PictureControlSet* pcs, ModeDecisionConte
 
     md_subpel_me_controls(ctx, pcs->me_subpel_level);
     md_subpel_pme_controls(ctx, pcs->pme_subpel_level);
+    const int32_t fd_bias_fp = get_fast_decode_subpel_bias_fp(pcs);
+    if (fd_bias_fp) {
+        if (ctx->md_subpel_me_ctrls.enabled) {
+            ctx->md_subpel_me_ctrls.bias_fp = MAX(ctx->md_subpel_me_ctrls.bias_fp, fd_bias_fp);
+        }
+        if (ctx->md_subpel_pme_ctrls.enabled) {
+            ctx->md_subpel_pme_ctrls.bias_fp = MAX(ctx->md_subpel_pme_ctrls.bias_fp, fd_bias_fp);
+        }
+    }
     uint8_t rate_est_level = pcs->rate_est_level;
     set_rate_est_ctrls(ctx, rate_est_level);
 
@@ -10405,10 +10486,23 @@ void svt_aom_set_mfmv_config(SequenceControlSet* scs, int8_t enc_mode) {
         if (rtc_tune) {
             scs->mfmv_enabled = 0;
         } else {
-            if (enc_mode <= ENC_M10) {
-                scs->mfmv_enabled = 1;
+            ResolutionRange input_resolution;
+            svt_aom_derive_input_resolution(&input_resolution,
+                                            scs->max_initial_input_luma_width * scs->max_initial_input_luma_height);
+            if (scs->static_config.fast_decode <= 2 || input_resolution <= INPUT_SIZE_360p_RANGE) {
+                if (enc_mode <= ENC_M10) {
+                    scs->mfmv_enabled = 1;
+                } else {
+                    scs->mfmv_enabled = 0;
+                }
             } else {
-                scs->mfmv_enabled = 0;
+                if (enc_mode <= ENC_M5) {
+                    scs->mfmv_enabled = 0;
+                } else if (enc_mode <= ENC_M10) {
+                    scs->mfmv_enabled = 1;
+                } else {
+                    scs->mfmv_enabled = 0;
+                }
             }
         }
     } else {
