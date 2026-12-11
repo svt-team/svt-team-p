@@ -7297,13 +7297,13 @@ static void get_max_block_size_allintra(PictureControlSet* pcs, ModeDecisionCont
         return;
     }
     EncMode enc_mode = SVT_ENC_MODE(pcs->enc_mode);
-    // M11: cap complete SBs at 16x16 below QP 10
-    if (enc_mode > ENC_M10 && pcs->ppcs->picture_qp < 10) {
+    // M10+: cap complete SBs at 16x16 below QP 10
+    if (enc_mode > ENC_M9 && pcs->ppcs->picture_qp < 10) {
         ctx->max_block_size = 16;
         return;
     }
-    // M11: allow 64x64 for complete SBs at QP 44+
-    if (enc_mode > ENC_M10 && pcs->ppcs->picture_qp >= 44) {
+    // M10+: allow 64x64 for complete SBs at QP 44+
+    if (enc_mode > ENC_M9 && pcs->ppcs->picture_qp >= 44) {
         ctx->max_block_size = 64;
         return;
     }
@@ -7388,8 +7388,8 @@ void svt_aom_sig_deriv_enc_dec_common(SequenceControlSet* scs, PictureControlSet
     ctx->disallow_8x8 = allintra ? svt_aom_get_disallow_8x8_allintra()
         : rtc_tune               ? svt_aom_get_disallow_8x8_rtc(enc_mode, b64_geom->width, b64_geom->height)
                                  : svt_aom_get_disallow_8x8_default();
-    // M11 still image: no 8x8 below QP 10 or at QP 44+, unless the SB size requires it
-    if (allintra && enc_mode > ENC_M10 && (pcs->ppcs->picture_qp < 10 || pcs->ppcs->picture_qp >= 44) &&
+    // M10+ still image: no 8x8 below QP 10 or at QP 44+, unless the SB size requires it
+    if (allintra && enc_mode > ENC_M9 && (pcs->ppcs->picture_qp < 10 || pcs->ppcs->picture_qp >= 44) &&
         !dimensions_require_8x8(b64_geom->width, b64_geom->height)) {
         ctx->disallow_8x8 = true;
     }
@@ -7399,9 +7399,9 @@ void svt_aom_sig_deriv_enc_dec_common(SequenceControlSet* scs, PictureControlSet
         : rtc_tune ? get_max_block_size_rtc(pcs, ctx)
                    : get_max_block_size_default(pcs, ctx);
     set_depth_removal_level_controls(pcs, ctx, pcs->pic_depth_removal_level);
-    // M11 still image: no blocks below 64x64 for complete SBs at QP 44+
+    // M10+ still image: no blocks below 64x64 for complete SBs at QP 44+
     const SbGeom* sb_geom = &pcs->ppcs->sb_geom[ctx->sb_index];
-    if (allintra && enc_mode > ENC_M10 && pcs->ppcs->picture_qp >= 44 && sb_geom->width == scs->super_block_size &&
+    if (allintra && enc_mode > ENC_M9 && pcs->ppcs->picture_qp >= 44 && sb_geom->width == scs->super_block_size &&
         sb_geom->height == scs->super_block_size) {
         ctx->depth_removal_ctrls.enabled              = 1;
         ctx->depth_removal_ctrls.disallow_below_64x64 = 1;
