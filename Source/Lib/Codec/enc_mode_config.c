@@ -5573,7 +5573,7 @@ void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t qp, uint3
     } else if (enc_mode <= ENC_M8) {
         intra_level                = 7;
         dist_based_ang_intra_level = 0;
-    } else if (enc_mode <= ENC_M9) {
+    } else if (enc_mode <= ENC_M9 || (enc_mode <= ENC_M10 && qp >= 10)) {
         intra_level                = 8;
         dist_based_ang_intra_level = 0;
     } else if (qp < 28) {
@@ -10350,7 +10350,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->dist_based_ref_pruning = 0;
 
     // Set the level the spatial sse @ full-loop
-    if (enc_mode <= ENC_M9) {
+    if (enc_mode <= ENC_M10) {
         pcs->spatial_sse_full_loop_level = 3;
     } else {
         pcs->spatial_sse_full_loop_level = 0;
