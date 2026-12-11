@@ -684,8 +684,8 @@ typedef struct EbSvtAv1EncConfiguration {
     *    fast_decode_user_opts.
     *    For random access at M5 and slower presets (above 360p): CDEF off, Wiener restoration on base-layer
     *    frames only, MFMV off, a stronger zero-strength deblocking skip and a larger full-pel bias in the
-    *    sub-pel search (most on non-reference frames). CDEF and MFMV stay as set by the caller. Other
-    *    encodes behave as level 2.
+    *    sub-pel search (most on non-reference frames); at M3 and slower also no warped motion on
+    *    non-reference frames. CDEF and MFMV stay as set by the caller. Other encodes behave as level 2.
     */
     uint8_t fast_decode;
     /* S-Frame interval (frames)

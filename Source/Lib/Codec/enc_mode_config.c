@@ -9275,24 +9275,46 @@ void svt_aom_sig_deriv_mode_decision_config_default(SequenceControlSet* scs, Pic
         pcs->ppcs->frame_superres_enabled || pcs->ppcs->frame_resize_enabled) {
         pcs->wm_level = 0;
     } else {
-        if (enc_mode <= ENC_M1) {
-            pcs->wm_level = 1;
-        } else if (enc_mode <= ENC_M3) {
-            if (hierarchical_levels <= 3) {
-                pcs->wm_level = is_base ? 1 : 3;
-            } else {
-                pcs->wm_level = (is_base || is_layer1) ? 2 : 3;
-            }
-        } else if (enc_mode <= ENC_M9) {
-            if (input_resolution <= INPUT_SIZE_720p_RANGE) {
-                pcs->wm_level = is_base ? 3 : 0;
-            } else {
+        if (fast_decode <= 2 || input_resolution <= INPUT_SIZE_360p_RANGE) {
+            if (enc_mode <= ENC_M1) {
+                pcs->wm_level = 1;
+            } else if (enc_mode <= ENC_M3) {
+                if (hierarchical_levels <= 3) {
+                    pcs->wm_level = is_base ? 1 : 3;
+                } else {
+                    pcs->wm_level = (is_base || is_layer1) ? 2 : 3;
+                }
+            } else if (enc_mode <= ENC_M9) {
+                if (input_resolution <= INPUT_SIZE_720p_RANGE) {
+                    pcs->wm_level = is_base ? 3 : 0;
+                } else {
+                    pcs->wm_level = is_base ? 4 : 0;
+                }
+            } else if (enc_mode <= ENC_M11) {
                 pcs->wm_level = is_base ? 4 : 0;
+            } else {
+                pcs->wm_level = 0;
             }
-        } else if (enc_mode <= ENC_M11) {
-            pcs->wm_level = is_base ? 4 : 0;
         } else {
-            pcs->wm_level = 0;
+            if (enc_mode <= ENC_M1) {
+                pcs->wm_level = is_ref ? 1 : 0;
+            } else if (enc_mode <= ENC_M3) {
+                if (hierarchical_levels <= 3) {
+                    pcs->wm_level = !is_ref ? 0 : is_base ? 1 : 3;
+                } else {
+                    pcs->wm_level = !is_ref ? 0 : (is_base || is_layer1) ? 2 : 3;
+                }
+            } else if (enc_mode <= ENC_M9) {
+                if (input_resolution <= INPUT_SIZE_720p_RANGE) {
+                    pcs->wm_level = is_base ? 3 : 0;
+                } else {
+                    pcs->wm_level = is_base ? 4 : 0;
+                }
+            } else if (enc_mode <= ENC_M11) {
+                pcs->wm_level = is_base ? 4 : 0;
+            } else {
+                pcs->wm_level = 0;
+            }
         }
     }
     if (hierarchical_levels <= 2) {
