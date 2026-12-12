@@ -1488,6 +1488,24 @@ static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fa
         } else {
             wn_filter_lvl = 0;
         }
+    } else if (fast_decode == 0 && config_enable_restoration == DEFAULT) {
+        if (enc_mode <= ENC_M0) {
+            wn_filter_lvl = 3;
+        } else if (enc_mode <= ENC_M3) {
+            if (qp <= 27) {
+                wn_filter_lvl = 0;
+            } else {
+                wn_filter_lvl = 3;
+            }
+        } else if (enc_mode <= ENC_M6) {
+            if (qp <= 27) {
+                wn_filter_lvl = 0;
+            } else {
+                wn_filter_lvl = 4;
+            }
+        } else {
+            wn_filter_lvl = 0;
+        }
     } else {
         if (enc_mode <= ENC_M0) {
             wn_filter_lvl = 3;
@@ -2993,6 +3011,20 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
                 qm_level = 5;
             }
         }
+    } else if (fast_decode == 0) {
+        if (enc_mode <= ENC_M0) {
+            qm_level = -1;
+        } else if (enc_mode <= ENC_M9) {
+            if (qp <= 19) {
+                qm_level = 10;
+            } else if (qp <= 35) {
+                qm_level = 9;
+            } else {
+                qm_level = 7;
+            }
+        } else {
+            qm_level = -1;
+        }
     } else {
         qm_level = -1;
     }
@@ -3202,9 +3234,9 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
         ResolutionRange fr_res;
         svt_aom_derive_input_resolution(&fr_res,
                                         scs->max_initial_input_luma_width * scs->max_initial_input_luma_height);
-        // Restoration was set: fast_decode 3 leaves it alone (fast_decode 0 to 2 do not change all-intra restoration)
+        // Restoration was set: the QP rules of fast_decode 0 and 3 leave it alone (fast_decode 1 and 2 have none)
         const uint8_t auto_en = allintra
-            ? svt_aom_get_enable_restoration_allintra(enc_mode, DEFAULT, 0, scs->static_config.qp)
+            ? svt_aom_get_enable_restoration_allintra(enc_mode, DEFAULT, 1, scs->static_config.qp)
             : rtc_tune
             ? svt_aom_get_enable_restoration_rtc(DEFAULT, fr_res, scs->static_config.fast_decode)
             : svt_aom_get_enable_restoration_default(enc_mode, DEFAULT, fr_res, scs->static_config.fast_decode);
@@ -9329,6 +9361,12 @@ uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, u
         } else {
             filter_intra_level = 0;
         }
+    } else if (fast_decode == 0) {
+        if (enc_mode <= ENC_M0) {
+            filter_intra_level = 1;
+        } else {
+            filter_intra_level = 0;
+        }
     } else {
         if (enc_mode <= ENC_M0) {
             filter_intra_level = 1;
@@ -10549,6 +10587,36 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
             pcs->txt_level = 2;
         } else if (enc_mode <= ENC_M4) {
             pcs->txt_level = 3;
+        } else if (enc_mode <= ENC_M5) {
+            if (scs->static_config.qp <= 10) {
+                pcs->txt_level = 0;
+            } else {
+                pcs->txt_level = 3;
+            }
+        } else if (enc_mode <= ENC_M6) {
+            if (scs->static_config.qp <= 10) {
+                pcs->txt_level = 0;
+            } else {
+                pcs->txt_level = 8;
+            }
+        } else if (enc_mode <= ENC_M8) {
+            if (scs->static_config.qp <= 10) {
+                pcs->txt_level = 0;
+            } else {
+                pcs->txt_level = 10;
+            }
+        } else {
+            pcs->txt_level = 0;
+        }
+    } else if (fast_decode == 0) {
+        if (enc_mode <= ENC_M0) {
+            pcs->txt_level = 2;
+        } else if (enc_mode <= ENC_M3) {
+            if (scs->static_config.qp <= 10) {
+                pcs->txt_level = 0;
+            } else {
+                pcs->txt_level = 2;
+            }
         } else if (enc_mode <= ENC_M5) {
             if (scs->static_config.qp <= 10) {
                 pcs->txt_level = 0;
