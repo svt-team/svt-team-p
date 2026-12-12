@@ -10521,6 +10521,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     // Set RDOQ level
     if (enc_mode <= ENC_M5) {
         pcs->rdoq_level = 1;
+    } else if (fast_decode == 0 && enc_mode <= ENC_M9 && scs->static_config.qp <= 10) {
+        pcs->rdoq_level = 6;
     } else if (pcs->coeff_lvl == HIGH_LVL) {
         pcs->rdoq_level = 0;
     } else if (enc_mode <= ENC_M9) {
