@@ -3020,7 +3020,7 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
             }
         } else {
             if (qp <= 10) {
-                qm_level = -1;
+                qm_level = 10;
             } else if (qp <= 19) {
                 qm_level = 6;
             } else if (qp <= 27) {
@@ -10761,12 +10761,28 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->nsq_search_level = svt_aom_get_nsq_search_level_allintra(pcs, enc_mode, scs->static_config.qp);
 
     //set the txs level
-    if (enc_mode <= ENC_M3) {
-        pcs->txs_level = 2;
-    } else if (enc_mode <= ENC_M7) {
-        pcs->txs_level = 3;
+    if (fast_decode == 0) {
+        if (enc_mode <= ENC_M3) {
+            pcs->txs_level = 2;
+        } else if (enc_mode <= ENC_M7) {
+            pcs->txs_level = 3;
+        } else if (enc_mode <= ENC_M8) {
+            if (ppcs->picture_qp < 32) {
+                pcs->txs_level = MAX_TXS_LEVEL - 1;
+            } else {
+                pcs->txs_level = 0;
+            }
+        } else {
+            pcs->txs_level = 0;
+        }
     } else {
-        pcs->txs_level = 0;
+        if (enc_mode <= ENC_M3) {
+            pcs->txs_level = 2;
+        } else if (enc_mode <= ENC_M7) {
+            pcs->txs_level = 3;
+        } else {
+            pcs->txs_level = 0;
+        }
     }
 
     // Set tx_mode for the frame header
