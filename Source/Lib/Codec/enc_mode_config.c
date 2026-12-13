@@ -6717,7 +6717,7 @@ static void set_txs_controls(PictureControlSet* pcs, ModeDecisionContext* ctx, u
 
 // All-intra: whether very light PD0 SBs may use TXS when the picture-level TXS is off
 static bool get_vlpd_txs_allowed_allintra(EncMode enc_mode, uint32_t picture_qp) {
-    if (enc_mode <= ENC_M7) {
+    if (enc_mode <= ENC_M3) {
         return true;
     }
     if (enc_mode <= ENC_M10) {
@@ -8633,7 +8633,7 @@ void svt_aom_sig_deriv_enc_dec_allintra(PictureControlSet* pcs, ModeDecisionCont
     uint8_t rdoq_level = pcs->rdoq_level;
     set_rdoq_controls(pcs, ctx, rdoq_level);
     // At low QP, skip chroma RDOQ when EncDec is bypassed
-    if (enc_mode > ENC_M7 && picture_qp < 28) {
+    if (enc_mode > ENC_M3 && picture_qp < 28) {
         ctx->rdoq_ctrls.skip_uv_bypass = 1;
     }
 
@@ -10525,8 +10525,6 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->rdoq_level = 6;
     } else if (pcs->coeff_lvl == HIGH_LVL) {
         pcs->rdoq_level = 0;
-    } else if (enc_mode <= ENC_M7) {
-        pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 4 : 2;
     } else if (enc_mode > ENC_M10 && ppcs->picture_qp < 28) {
         // M11: no RDOQ below QP 28
         pcs->rdoq_level = 0;
