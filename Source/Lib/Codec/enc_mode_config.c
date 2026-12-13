@@ -3023,7 +3023,15 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
                 qm_level = 7;
             }
         } else {
-            qm_level = -1;
+            if (qp <= 10) {
+                qm_level = -1;
+            } else if (qp <= 19) {
+                qm_level = 6;
+            } else if (qp <= 27) {
+                qm_level = 4;
+            } else {
+                qm_level = 0;
+            }
         }
     } else {
         qm_level = -1;
@@ -5832,7 +5840,7 @@ void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t qp, uint3
     } else if (enc_mode <= ENC_M8) {
         intra_level                = 7;
         dist_based_ang_intra_level = 0;
-    } else if (enc_mode <= ENC_M9 || (enc_mode <= ENC_M10 && qp >= 10)) {
+    } else if (enc_mode <= ENC_M9) {
         intra_level                = 8;
         dist_based_ang_intra_level = 0;
     } else if (qp < 28) {
@@ -6720,7 +6728,7 @@ static bool get_vlpd_txs_allowed_allintra(EncMode enc_mode, uint32_t picture_qp)
     if (enc_mode <= ENC_M3) {
         return true;
     }
-    if (enc_mode <= ENC_M10) {
+    if (enc_mode <= ENC_M9) {
         return picture_qp < 32;
     }
     return picture_qp < 21;
@@ -10525,8 +10533,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->rdoq_level = 6;
     } else if (pcs->coeff_lvl == HIGH_LVL) {
         pcs->rdoq_level = 0;
-    } else if (enc_mode > ENC_M10 && ppcs->picture_qp < 28) {
-        // M11: no RDOQ below QP 28
+    } else if (enc_mode > ENC_M9 && ppcs->picture_qp < 28) {
+        // M10: no RDOQ below QP 28
         pcs->rdoq_level = 0;
     } else if (ppcs->picture_qp < 28) {
         pcs->rdoq_level = (pcs->coeff_lvl == NORMAL_LVL) ? 6 : 3;
@@ -10688,7 +10696,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->dist_based_ref_pruning = 0;
 
     // Set the level the spatial sse @ full-loop
-    if (enc_mode <= ENC_M10) {
+    if (enc_mode <= ENC_M9) {
         pcs->spatial_sse_full_loop_level = 3;
     } else {
         pcs->spatial_sse_full_loop_level = 0;
@@ -10783,8 +10791,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         pcs->pic_lpd1_lvl = 3;
     } else if (ppcs->picture_qp >= 28) {
         pcs->pic_lpd1_lvl = 1;
-    } else if (enc_mode > ENC_M10 && ppcs->picture_qp >= 21) {
-        // M11: light PD1 level 1 from QP 21
+    } else if (enc_mode > ENC_M9 && ppcs->picture_qp >= 21) {
+        // M10: light PD1 level 1 from QP 21
         pcs->pic_lpd1_lvl = 1;
     } else {
         pcs->pic_lpd1_lvl = 0;

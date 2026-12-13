@@ -4347,47 +4347,6 @@ static void set_param_based_on_input(SequenceControlSet* scs) {
     scs->fast_aa_aware_screen_detection_mode = (scs->static_config.enc_mode >= ENC_M3) ? 1 : 0;
 }
 
-// Still image (M10 and faster): enable the quantization matrices, unless the application did, with one level for luma
-// and chroma set by the preset and the QP.
-static void set_still_image_qm(SequenceControlSet* scs) {
-    EbSvtAv1EncConfiguration* cfg = &scs->static_config;
-    if (!scs->allintra || cfg->enc_mode <= ENC_M9 || cfg->enable_qm) {
-        return;
-    }
-    const EncMode enc_mode = SVT_ENC_MODE(cfg->enc_mode);
-    const uint8_t qm_flat  = NUM_QM_LEVELS - 1; // flat quantizers: no quantization matrix
-    uint8_t       qm_level;
-    if (cfg->qp < 11) {
-        qm_level = qm_flat;
-    } else if (cfg->qp < 20) {
-        if (enc_mode <= ENC_M10) {
-            qm_level = 10;
-        } else {
-            qm_level = 6;
-        }
-    } else if (cfg->qp < 28) {
-        if (enc_mode <= ENC_M10) {
-            qm_level = 7;
-        } else {
-            qm_level = 4;
-        }
-    } else {
-        if (enc_mode <= ENC_M10) {
-            qm_level = 2;
-        } else {
-            qm_level = 0;
-        }
-    }
-    if (qm_level == qm_flat) {
-        return;
-    }
-    cfg->enable_qm           = 1;
-    cfg->min_qm_level        = qm_level;
-    cfg->max_qm_level        = qm_level;
-    cfg->min_chroma_qm_level = qm_level;
-    cfg->max_chroma_qm_level = qm_level;
-}
-
 static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration* config_struct) {
     scs->max_input_luma_width  = config_struct->source_width;
     scs->max_input_luma_height = config_struct->source_height;
@@ -4424,9 +4383,9 @@ static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration*
     scs->static_config.intra_refresh_type = config_struct->intra_refresh_type;
     scs->static_config.enc_mode           = config_struct->enc_mode;
     if (scs->allintra) {
-        if (scs->static_config.enc_mode > ENC_M11) {
-            SVT_WARN("Preset M%d is mapped to M11.\n", scs->static_config.enc_mode);
-            scs->static_config.enc_mode = ENC_M11;
+        if (scs->static_config.enc_mode > ENC_M10) {
+            SVT_WARN("Preset M%d is mapped to M10.\n", scs->static_config.enc_mode);
+            scs->static_config.enc_mode = ENC_M10;
         }
     }
 
@@ -4857,7 +4816,6 @@ static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration*
     } else {
         svt_aom_set_dec_cost_ctrls(&scs->dec_cost_ctrls, 0);
     }
-    set_still_image_qm(scs);
     if (scs->static_config.enable_qm && scs->static_config.min_qm_level == 15 &&
         scs->static_config.max_qm_level == 15 && scs->static_config.min_chroma_qm_level == 15 &&
         scs->static_config.max_chroma_qm_level == 15) {
