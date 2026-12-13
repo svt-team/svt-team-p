@@ -788,6 +788,7 @@ typedef struct IntraCtrls {
     uint8_t intra_mode_end;
     // 0: angular off; 1: angular full; 2/3: limit num. angular candidates; 4: H + V only
     uint8_t angular_pred_level;
+    // 1: skip H when V is best and the smooth modes when DC is best; 2: only skip H when V is best
     uint8_t prune_using_best_mode;
     bool    prune_using_edge_info;
     int8_t  skip_angular_delta1_th;

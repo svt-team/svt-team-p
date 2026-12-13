@@ -1698,7 +1698,7 @@ static void md_stage_0(PictureControlSet* pcs, ModeDecisionContext* ctx,
                 // If DC better than H and better than V, then skip Smooth
                 if ((cand->block_mi.mode == SMOOTH_PRED || cand->block_mi.mode == SMOOTH_V_PRED ||
                      cand->block_mi.mode == SMOOTH_H_PRED) &&
-                    best_reg_intra_mode == DC_PRED) {
+                    best_reg_intra_mode == DC_PRED && ctx->intra_ctrls.prune_using_best_mode == 1) {
                     continue;
                 }
             }

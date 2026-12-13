@@ -26,7 +26,7 @@ uint8_t svt_aom_get_bypass_encdec_rtc(EncMode enc_mode, uint8_t encoder_bit_dept
 uint8_t svt_aom_get_bypass_encdec_allintra(EncMode enc_mode);
 uint8_t svt_aom_get_nic_level_default(EncMode enc_mode, uint8_t is_base);
 uint8_t svt_aom_get_nic_level_rtc(EncMode enc_mode);
-uint8_t svt_aom_get_nic_level_allintra(EncMode enc_mode);
+uint8_t svt_aom_get_nic_level_allintra(EncMode enc_mode, uint8_t fast_decode);
 uint8_t svt_aom_get_enable_me_16x16(EncMode enc_mode);
 bool    svt_aom_is_ref_same_size(PictureControlSet* pcs, uint8_t list_idx, uint8_t ref_idx);
 uint8_t svt_aom_get_enable_me_8x8(EncMode enc_mode, ResolutionRange input_resolution, const bool rtc_tune);
@@ -94,8 +94,8 @@ void    svt_aom_get_intra_mode_levels_default(EncMode enc_mode, bool is_islice, 
                                               uint32_t* intra_level_ptr, uint32_t* dist_based_ang_intra_level_ptr);
 void    svt_aom_get_intra_mode_levels_rtc(EncMode enc_mode, bool is_islice, int transition_present, bool use_flat_ipp,
                                           uint32_t* intra_level_ptr, uint32_t* dist_based_ang_intra_level_ptr);
-void    svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t qp, uint32_t* intra_level_ptr,
-                                               uint32_t* dist_based_ang_intra_level_ptr);
+void    svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp,
+                                               uint32_t* intra_level_ptr, uint32_t* dist_based_ang_intra_level_ptr);
 uint8_t svt_aom_get_tpl_synthesizer_block_size(int8_t tpl_level, uint32_t picture_width, uint32_t picture_height);
 
 void svt_aom_set_mfmv_config(SequenceControlSet* scs, int8_t enc_mode);

@@ -19,8 +19,8 @@
 
 #define MAX_PD0_LVL 8 // Max supported pd0 levels
 static uint8_t pf_gi[16] = {0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60};
-#define MAX_INTRA_LEVEL 11
-static const uint8_t angular_pred_level[MAX_INTRA_LEVEL] = {0, 1, 2, 2, 3, 4, 4, 4, 4, 4, 0};
+#define MAX_INTRA_LEVEL 12
+static const uint8_t angular_pred_level[MAX_INTRA_LEVEL] = {0, 1, 2, 2, 3, 4, 4, 4, 4, 4, 4, 0};
 #define MAX_TXS_LEVEL 6
 
 void svt_aom_get_qp_based_th_scaling_factors(bool enable_qp_based_th_scaling, uint32_t* ret_q_weight,
@@ -3204,7 +3204,7 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
         uint32_t dist_based_ang_intra_level = 0;
 
         svt_aom_get_intra_mode_levels_allintra(
-            enc_mode, scs->static_config.qp, &intra_level, &dist_based_ang_intra_level);
+            enc_mode, scs->static_config.fast_decode, scs->static_config.qp, &intra_level, &dist_based_ang_intra_level);
 
         scs->seq_header.enable_intra_edge_filter = dist_based_ang_intra_level >= 1 ||
                 angular_pred_level[intra_level] == 2 || angular_pred_level[intra_level] == 3
@@ -4945,20 +4945,36 @@ uint8_t svt_aom_get_nic_level_rtc(EncMode enc_mode) {
     return nic_level;
 }
 
-uint8_t svt_aom_get_nic_level_allintra(EncMode enc_mode) {
+uint8_t svt_aom_get_nic_level_allintra(EncMode enc_mode, uint8_t fast_decode) {
     uint8_t nic_level;
-    if (enc_mode <= ENC_M0) {
-        nic_level = 1;
-    } else if (enc_mode <= ENC_M2) {
-        nic_level = 3;
-    } else if (enc_mode <= ENC_M4) {
-        nic_level = 5;
-    } else if (enc_mode <= ENC_M6) {
-        nic_level = 6;
-    } else if (enc_mode <= ENC_M7) {
-        nic_level = 7;
+    if (fast_decode == 0) {
+        if (enc_mode <= ENC_M0) {
+            nic_level = 1;
+        } else if (enc_mode <= ENC_M2) {
+            nic_level = 3;
+        } else if (enc_mode <= ENC_M4) {
+            nic_level = 5;
+        } else if (enc_mode <= ENC_M6) {
+            nic_level = 6;
+        } else if (enc_mode <= ENC_M7) {
+            nic_level = 8;
+        } else {
+            nic_level = 11;
+        }
     } else {
-        nic_level = 11;
+        if (enc_mode <= ENC_M0) {
+            nic_level = 1;
+        } else if (enc_mode <= ENC_M2) {
+            nic_level = 3;
+        } else if (enc_mode <= ENC_M4) {
+            nic_level = 5;
+        } else if (enc_mode <= ENC_M6) {
+            nic_level = 6;
+        } else if (enc_mode <= ENC_M7) {
+            nic_level = 7;
+        } else {
+            nic_level = 11;
+        }
     }
 
     return nic_level;
@@ -5819,32 +5835,60 @@ void svt_aom_get_intra_mode_levels_rtc(EncMode enc_mode, bool is_islice, int tra
     *dist_based_ang_intra_level_ptr = dist_based_ang_intra_level;
 }
 
-void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint32_t qp, uint32_t* intra_level_ptr,
-                                            uint32_t* dist_based_ang_intra_level_ptr) {
+void svt_aom_get_intra_mode_levels_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp,
+                                            uint32_t* intra_level_ptr, uint32_t* dist_based_ang_intra_level_ptr) {
     uint32_t intra_level;
     uint32_t dist_based_ang_intra_level;
 
-    if (enc_mode <= ENC_M4) {
-        intra_level                = 1;
-        dist_based_ang_intra_level = 0;
-    } else if (enc_mode <= ENC_M5) {
-        intra_level                = 2;
-        dist_based_ang_intra_level = 0;
-    } else if (enc_mode <= ENC_M6) {
-        intra_level                = 6;
-        dist_based_ang_intra_level = 0;
-    } else if (enc_mode <= ENC_M8) {
-        intra_level                = 7;
-        dist_based_ang_intra_level = 0;
-    } else if (enc_mode <= ENC_M9) {
-        intra_level                = 8;
-        dist_based_ang_intra_level = 0;
-    } else if (qp < 28) {
-        intra_level                = MAX_INTRA_LEVEL - 1;
-        dist_based_ang_intra_level = 0;
+    if (fast_decode == 0) {
+        if (enc_mode <= ENC_M4) {
+            intra_level                = 1;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M5) {
+            intra_level                = 2;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M6) {
+            intra_level                = 6;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M7) {
+            intra_level                = 7;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M8) {
+            intra_level                = 8;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M9) {
+            intra_level                = 9;
+            dist_based_ang_intra_level = 0;
+        } else if (qp < 28) {
+            intra_level                = MAX_INTRA_LEVEL - 1;
+            dist_based_ang_intra_level = 0;
+        } else {
+            intra_level                = 10;
+            dist_based_ang_intra_level = 0;
+        }
     } else {
-        intra_level                = 9;
-        dist_based_ang_intra_level = 0;
+        if (enc_mode <= ENC_M4) {
+            intra_level                = 1;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M5) {
+            intra_level                = 2;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M6) {
+            intra_level                = 6;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M8) {
+            intra_level                = 8;
+            dist_based_ang_intra_level = 0;
+        } else if (enc_mode <= ENC_M9) {
+            intra_level                = 9;
+            dist_based_ang_intra_level = 0;
+        } else if (qp < 28) {
+            intra_level                = MAX_INTRA_LEVEL - 1;
+            dist_based_ang_intra_level = 0;
+        } else {
+            intra_level                = 10;
+            dist_based_ang_intra_level = 0;
+        }
     }
 
     *intra_level_ptr                = intra_level;
@@ -7172,7 +7216,7 @@ static void set_intra_ctrls(PictureControlSet* pcs, ModeDecisionContext* ctx, ui
         ctrls->enable_intra          = 1;
         ctrls->intra_mode_end        = SMOOTH_PRED;
         ctrls->angular_pred_level    = angular_pred_level[intra_level];
-        ctrls->prune_using_best_mode = 1;
+        ctrls->prune_using_best_mode = 2;
         ctrls->prune_using_edge_info = 0;
         break;
     case 8:
@@ -7180,10 +7224,17 @@ static void set_intra_ctrls(PictureControlSet* pcs, ModeDecisionContext* ctx, ui
         ctrls->intra_mode_end        = SMOOTH_PRED;
         ctrls->angular_pred_level    = angular_pred_level[intra_level];
         ctrls->prune_using_best_mode = 1;
-        ctrls->prune_using_edge_info = 1;
+        ctrls->prune_using_edge_info = 0;
         break;
     case 9:
-        // Same as level 8, without SMOOTH_PRED
+        ctrls->enable_intra          = 1;
+        ctrls->intra_mode_end        = SMOOTH_PRED;
+        ctrls->angular_pred_level    = angular_pred_level[intra_level];
+        ctrls->prune_using_best_mode = 1;
+        ctrls->prune_using_edge_info = 1;
+        break;
+    case 10:
+        // Same as level 9, without SMOOTH_PRED
         ctrls->enable_intra          = 1;
         ctrls->intra_mode_end        = H_PRED;
         ctrls->angular_pred_level    = angular_pred_level[intra_level];
@@ -7797,7 +7848,7 @@ void svt_aom_sig_deriv_enc_dec_pd0(SequenceControlSet* scs, PictureControlSet* p
         }
     } else {
         if (pcs->slice_type == I_SLICE || ppcs->transition_present == 1) {
-            intra_level = 8;
+            intra_level = 9;
         } else {
             intra_level = 0;
         }
@@ -10573,7 +10624,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     uint32_t intra_level                = 0;
     uint32_t dist_based_ang_intra_level = 0;
 
-    svt_aom_get_intra_mode_levels_allintra(enc_mode, ppcs->picture_qp, &intra_level, &dist_based_ang_intra_level);
+    svt_aom_get_intra_mode_levels_allintra(
+        enc_mode, fast_decode, ppcs->picture_qp, &intra_level, &dist_based_ang_intra_level);
 
     pcs->intra_level                = intra_level;
     pcs->dist_based_ang_intra_level = dist_based_ang_intra_level;
@@ -10662,12 +10714,24 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->chroma_level = svt_aom_get_chroma_level_allintra(enc_mode);
 
     // Set the level for cfl
-    if (enc_mode <= ENC_M0) {
-        pcs->cfl_level = 1;
-    } else if (enc_mode <= ENC_M6) {
-        pcs->cfl_level = 4;
+    if (fast_decode == 0) {
+        if (enc_mode <= ENC_M0) {
+            pcs->cfl_level = 1;
+        } else if (enc_mode <= ENC_M6) {
+            pcs->cfl_level = 4;
+        } else if (enc_mode <= ENC_M7) {
+            pcs->cfl_level = 5;
+        } else {
+            pcs->cfl_level = 0;
+        }
     } else {
-        pcs->cfl_level = 0;
+        if (enc_mode <= ENC_M0) {
+            pcs->cfl_level = 1;
+        } else if (enc_mode <= ENC_M6) {
+            pcs->cfl_level = 4;
+        } else {
+            pcs->cfl_level = 0;
+        }
     }
 
     // Set the level for new/nearest/near injection
@@ -10714,7 +10778,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     }
 
     // Set the level for nic
-    pcs->nic_level = svt_aom_get_nic_level_allintra(enc_mode);
+    pcs->nic_level = svt_aom_get_nic_level_allintra(enc_mode, fast_decode);
 
     // Set the level for SQ me-search
     pcs->md_sq_mv_search_level = 0;
