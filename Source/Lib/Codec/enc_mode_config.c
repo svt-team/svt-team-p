@@ -1489,9 +1489,7 @@ static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fa
             wn_filter_lvl = 0;
         }
     } else if (fast_decode == 0 && config_enable_restoration == DEFAULT) {
-        if (enc_mode <= ENC_M0) {
-            wn_filter_lvl = 3;
-        } else if (enc_mode <= ENC_M3) {
+        if (enc_mode <= ENC_M3) {
             if (qp <= 27) {
                 wn_filter_lvl = 0;
             } else {
@@ -3012,9 +3010,7 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
             }
         }
     } else if (fast_decode == 0) {
-        if (enc_mode <= ENC_M0) {
-            qm_level = -1;
-        } else if (enc_mode <= ENC_M9) {
+        if (enc_mode <= ENC_M9) {
             if (qp <= 19) {
                 qm_level = 10;
             } else if (qp <= 35) {
@@ -9370,11 +9366,7 @@ uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, u
             filter_intra_level = 0;
         }
     } else if (fast_decode == 0) {
-        if (enc_mode <= ENC_M0) {
-            filter_intra_level = 1;
-        } else {
-            filter_intra_level = 0;
-        }
+        filter_intra_level = 0;
     } else {
         if (enc_mode <= ENC_M0) {
             filter_intra_level = 1;
@@ -10617,9 +10609,7 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
             pcs->txt_level = 0;
         }
     } else if (fast_decode == 0) {
-        if (enc_mode <= ENC_M0) {
-            pcs->txt_level = 2;
-        } else if (enc_mode <= ENC_M3) {
+        if (enc_mode <= ENC_M3) {
             if (scs->static_config.qp <= 10) {
                 pcs->txt_level = 0;
             } else {
