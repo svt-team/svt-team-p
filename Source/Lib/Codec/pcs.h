@@ -1050,6 +1050,9 @@ typedef struct PictureParentControlSet {
     uint8_t sc_class5;
     // MT mode: AA-aware SC classes were already computed in Picture Analysis
     bool sc_aa_detected;
+    // JPEG class of the source picture, from the JPEG quantization step found in its luma
+    // 0: no step found, 1: step 13 and more, 2: steps 9 to 12, 3: steps 4 to 8
+    uint8_t jpeg_class;
     // True when chroma stays near-neutral for the vast majority of the frame,
     // indicating that most coding-relevant signal energy is carried by luma.
     bool         is_luma_dominant_input;

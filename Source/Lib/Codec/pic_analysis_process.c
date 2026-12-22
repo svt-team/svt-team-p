@@ -1354,6 +1354,163 @@ void svt_aom_is_screen_content_antialiasing_aware(PictureParentControlSet* pcs) 
 #endif
 }
 
+// JPEG source detection
+#define JPEG_MIN_STEP 4 // finer steps are lost in the rounding of the decoded pixels
+#define JPEG_MAX_STEP 30
+#define JPEG_MIN_BLOCKS 200
+#define JPEG_MAX_BLOCKS 65536 // larger pictures are sampled evenly
+#define JPEG_MIN_SCORE 0.25
+
+// cos(2 * pi * t), error below 1e-10
+static INLINE double cos_2pi(double t) {
+    const double f = fabs(t - nearbyint(t));
+    const double g = f > 0.25 ? 0.5 - f : f;
+    const double s = f > 0.25 ? -1.0 : 1.0;
+    const double x = 39.47841760435743 * g * g; // (2 * pi * g)^2
+    double       c = 1.0 / 479001600 + x * (-1.0 / 87178291200.0);
+    c              = -1.0 / 3628800 + x * c;
+    c              = 1.0 / 40320 + x * c;
+    c              = -1.0 / 720 + x * c;
+    c              = 1.0 / 24 + x * c;
+    c              = -1.0 / 2 + x * c;
+    return s * (1.0 + x * c);
+}
+
+// Returns the quantization step whose multiples the DCT coefficients sit on best, and its score: the mean of
+// cos(2 * pi * coeff / step) over the coefficients of at least half a step (1: all on a multiple, about 0: no pattern)
+static int get_best_jpeg_step(const double* coeff, int count, double* best_score) {
+    int best_step = 0;
+    *best_score   = 0.0;
+    for (int step = JPEG_MIN_STEP; step <= JPEG_MAX_STEP; step++) {
+        const double inv_step  = 1.0 / step;
+        const double half_step = 0.5 * step;
+        double       sum       = 0.0;
+        int          used      = 0;
+        // No branch on the coefficient: it is not predictable
+        for (int i = 0; i < count; i++) {
+            const int use = fabs(coeff[i]) >= half_step;
+            sum += use ? cos_2pi(coeff[i] * inv_step) : 0.0;
+            used += use;
+        }
+        if (used < JPEG_MIN_BLOCKS) {
+            break;
+        }
+        const double score = sum / used;
+        if (score > *best_score) {
+            *best_score = score;
+            best_step   = step;
+        }
+    }
+    return best_step;
+}
+
+// Returns the JPEG quantization step of the luma, 0 if none is found.
+// A JPEG is quantized on 8x8 DCT blocks that start at the picture origin, so in the decoded picture the DCT
+// coefficients of these blocks still sit close to multiples of the step. The coefficients (0,2) and (2,0) are used.
+static int get_jpeg_step(const uint8_t* y_buffer, uint32_t y_stride, int width, int height) {
+    // Orthonormal 8-point DCT, frequency 2: cos((2 * i + 1) * 2 * pi / 16)
+    static const double basis[8] = {0.9238795325112867,
+                                    0.38268343236508984,
+                                    -0.3826834323650897,
+                                    -0.9238795325112867,
+                                    -0.9238795325112868,
+                                    -0.38268343236509034,
+                                    0.38268343236509,
+                                    0.9238795325112865};
+    const double        norm     = 0.17677669529663687; // sqrt(1 / 8) * sqrt(2 / 8)
+
+    const int blk_cols = width >> 3;
+    const int blk_rows = height >> 3;
+    if (blk_cols * blk_rows < JPEG_MIN_BLOCKS) {
+        return 0;
+    }
+    // Test every row_step-th block row and every col_step-th block column
+    int row_step = 1;
+    int col_step = 1;
+    while ((int64_t)DIVIDE_AND_CEIL(blk_rows, row_step) * DIVIDE_AND_CEIL(blk_cols, col_step) > JPEG_MAX_BLOCKS) {
+        if (col_step <= row_step) {
+            col_step++;
+        } else {
+            row_step++;
+        }
+    }
+    const int max_count = DIVIDE_AND_CEIL(blk_rows, row_step) * DIVIDE_AND_CEIL(blk_cols, col_step);
+    int       jpeg_step = 0;
+    double*   coeff_02;
+    double*   coeff_20;
+    EB_MALLOC_ARRAY_NO_CHECK(coeff_02, max_count);
+    EB_MALLOC_ARRAY_NO_CHECK(coeff_20, max_count);
+    if (coeff_02 && coeff_20) {
+        int count = 0;
+        for (int blk_row = 0; blk_row < blk_rows; blk_row += row_step) {
+            for (int blk_col = 0; blk_col < blk_cols; blk_col += col_step) {
+                const uint8_t* src        = y_buffer + (size_t)(blk_row * 8) * y_stride + blk_col * 8;
+                int            col_sum[8] = {0};
+                int            row_sum[8] = {0};
+                for (int r = 0; r < 8; r++) {
+                    for (int c = 0; c < 8; c++) {
+                        col_sum[c] += src[r * y_stride + c];
+                        row_sum[r] += src[r * y_stride + c];
+                    }
+                }
+                double sum_02 = 0.0;
+                double sum_20 = 0.0;
+                for (int i = 0; i < 8; i++) {
+                    sum_02 += col_sum[i] * basis[i];
+                    sum_20 += row_sum[i] * basis[i];
+                }
+                coeff_02[count] = norm * sum_02;
+                coeff_20[count] = norm * sum_20;
+                count++;
+            }
+        }
+        double    score_02, score_20;
+        const int step_02 = get_best_jpeg_step(coeff_02, count, &score_02);
+        const int step_20 = get_best_jpeg_step(coeff_20, count, &score_20);
+        if (score_02 >= score_20) {
+            jpeg_step = score_02 >= JPEG_MIN_SCORE ? step_02 : 0;
+        } else {
+            jpeg_step = score_20 >= JPEG_MIN_SCORE ? step_20 : 0;
+        }
+    }
+    EB_FREE_ARRAY(coeff_02);
+    EB_FREE_ARRAY(coeff_20);
+    return jpeg_step;
+}
+
+// Sets the JPEG class of a source picture. Only fast_decode 3 has JPEG settings, for all-intra 8-bit coding at M5 to M7;
+// the class is 0 everywhere else.
+static void detect_jpeg_source(PictureParentControlSet* pcs) {
+    const SequenceControlSet*       scs    = pcs->scs;
+    const EbSvtAv1EncConfiguration* config = &scs->static_config;
+    bool                            detect = false;
+    if (scs->allintra && config->fast_decode == 3 && config->encoder_bit_depth == EB_EIGHT_BIT) {
+        if (pcs->enc_mode <= ENC_M4) {
+            detect = false;
+        } else if (pcs->enc_mode <= ENC_M7) {
+            detect = true;
+        } else {
+            detect = false;
+        }
+    }
+    pcs->jpeg_class = 0;
+    if (!detect) {
+        return;
+    }
+    // The picture without the padding to a multiple of 8
+    const EbPictureBufferDesc* input_pic = pcs->enhanced_pic;
+    const int                  width     = input_pic->width - scs->max_input_pad_right;
+    const int                  height    = input_pic->height - scs->max_input_pad_bottom;
+    const int                  jpeg_step = get_jpeg_step(input_pic->y_buffer, input_pic->y_stride, width, height);
+    if (jpeg_step >= 13) {
+        pcs->jpeg_class = 1;
+    } else if (jpeg_step >= 9) {
+        pcs->jpeg_class = 2;
+    } else if (jpeg_step >= 4) {
+        pcs->jpeg_class = 3;
+    }
+}
+
 // Estimate if the source frame is screen content, based on the portion of
 // blocks that have no more than 4 (experimentally selected) luma colors.
 void svt_aom_is_screen_content(PictureParentControlSet* pcs) {
@@ -2102,6 +2259,7 @@ EbErrorType svt_aom_picture_analysis_kernel_iter(void* context) {
                 pcs->is_luma_dominant_input = svt_aom_is_input_luma_dominant(pcs->chroma_downsampled_pic);
             }
         }
+        detect_jpeg_source(pcs);
     }
 
     // Get Empty Results Object
