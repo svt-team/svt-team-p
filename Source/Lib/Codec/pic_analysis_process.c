@@ -1360,10 +1360,12 @@ void svt_aom_is_screen_content_antialiasing_aware(PictureParentControlSet* pcs) 
 #define JPEG_MIN_BLOCKS 200
 #define JPEG_MAX_BLOCKS 65536 // larger pictures are sampled evenly
 #define JPEG_MIN_SCORE 0.25
+#define JPEG_COEFF_PREC 32 // coefficients are counted in bins of 1/32
+#define JPEG_COEFF_BINS (1024 * JPEG_COEFF_PREC) // no coefficient is larger
 
-// cos(2 * pi * t), error below 1e-10
+// cos(2 * pi * t) for t in [0, 1)
 static INLINE double cos_2pi(double t) {
-    const double f = fabs(t - nearbyint(t));
+    const double f = t > 0.5 ? 1.0 - t : t;
     const double g = f > 0.25 ? 0.5 - f : f;
     const double s = f > 0.25 ? -1.0 : 1.0;
     const double x = 39.47841760435743 * g * g; // (2 * pi * g)^2
@@ -1377,25 +1379,35 @@ static INLINE double cos_2pi(double t) {
 }
 
 // Returns the quantization step whose multiples the DCT coefficients sit on best, and its score: the mean of
-// cos(2 * pi * coeff / step) over the coefficients of at least half a step (1: all on a multiple, about 0: no pattern)
-static int get_best_jpeg_step(const double* coeff, int count, double* best_score) {
+// cos(2 * pi * coeff / step) over the coefficients of at least half a step (1: all on a multiple, about 0: no pattern).
+// coeff_hist is the histogram of the absolute coefficients. Half a step is a whole number of bins.
+static int get_best_jpeg_step(const uint32_t* coeff_hist, double* best_score) {
     int best_step = 0;
     *best_score   = 0.0;
+    int bin_count = JPEG_COEFF_BINS;
+    while (bin_count > 0 && !coeff_hist[bin_count - 1]) {
+        bin_count--;
+    }
     for (int step = JPEG_MIN_STEP; step <= JPEG_MAX_STEP; step++) {
-        const double inv_step  = 1.0 / step;
-        const double half_step = 0.5 * step;
-        double       sum       = 0.0;
-        int          used      = 0;
-        // No branch on the coefficient: it is not predictable
-        for (int i = 0; i < count; i++) {
-            const int use = fabs(coeff[i]) >= half_step;
-            sum += use ? cos_2pi(coeff[i] * inv_step) : 0.0;
-            used += use;
+        const int period = step * JPEG_COEFF_PREC;
+        // Coefficients of at least half a step, counted by their distance from half a step before a multiple
+        uint32_t phase_hist[JPEG_MAX_STEP * JPEG_COEFF_PREC] = {0};
+        uint32_t used                                        = 0;
+        for (int start = period / 2; start < bin_count; start += period) {
+            const int count = AOMMIN(period, bin_count - start);
+            for (int i = 0; i < count; i++) {
+                phase_hist[i] += coeff_hist[start + i];
+            }
+        }
+        double sum = 0.0;
+        for (int i = 0; i < period; i++) {
+            sum += phase_hist[i] * cos_2pi((i + 0.5) / period);
+            used += phase_hist[i];
         }
         if (used < JPEG_MIN_BLOCKS) {
             break;
         }
-        const double score = sum / used;
+        const double score = -sum / used; // cos(2 * pi * (t + 0.5)) = -cos(2 * pi * t)
         if (score > *best_score) {
             *best_score = score;
             best_step   = step;
@@ -1408,16 +1420,9 @@ static int get_best_jpeg_step(const double* coeff, int count, double* best_score
 // A JPEG is quantized on 8x8 DCT blocks that start at the picture origin, so in the decoded picture the DCT
 // coefficients of these blocks still sit close to multiples of the step. The coefficients (0,2) and (2,0) are used.
 static int get_jpeg_step(const uint8_t* y_buffer, uint32_t y_stride, int width, int height) {
-    // Orthonormal 8-point DCT, frequency 2: cos((2 * i + 1) * 2 * pi / 16)
-    static const double basis[8] = {0.9238795325112867,
-                                    0.38268343236508984,
-                                    -0.3826834323650897,
-                                    -0.9238795325112867,
-                                    -0.9238795325112868,
-                                    -0.38268343236509034,
-                                    0.38268343236509,
-                                    0.9238795325112865};
-    const double        norm     = 0.17677669529663687; // sqrt(1 / 8) * sqrt(2 / 8)
+    // Orthonormal 8-point DCT, frequency 2: cos(pi / 8) and cos(3 * pi / 8), times sqrt(1 / 8) * sqrt(2 / 8)
+    const double cos_1 = 0.9238795325112867 * 0.17677669529663687 * JPEG_COEFF_PREC;
+    const double cos_3 = 0.3826834323650898 * 0.17677669529663687 * JPEG_COEFF_PREC;
 
     const int blk_cols = width >> 3;
     const int blk_rows = height >> 3;
@@ -1434,47 +1439,45 @@ static int get_jpeg_step(const uint8_t* y_buffer, uint32_t y_stride, int width, 
             row_step++;
         }
     }
-    const int max_count = DIVIDE_AND_CEIL(blk_rows, row_step) * DIVIDE_AND_CEIL(blk_cols, col_step);
     int       jpeg_step = 0;
-    double*   coeff_02;
-    double*   coeff_20;
-    EB_MALLOC_ARRAY_NO_CHECK(coeff_02, max_count);
-    EB_MALLOC_ARRAY_NO_CHECK(coeff_20, max_count);
-    if (coeff_02 && coeff_20) {
-        int count = 0;
+    uint32_t* hist_02;
+    uint32_t* hist_20;
+    EB_CALLOC_ARRAY_NO_CHECK(hist_02, JPEG_COEFF_BINS);
+    EB_CALLOC_ARRAY_NO_CHECK(hist_20, JPEG_COEFF_BINS);
+    if (hist_02 && hist_20) {
         for (int blk_row = 0; blk_row < blk_rows; blk_row += row_step) {
             for (int blk_col = 0; blk_col < blk_cols; blk_col += col_step) {
                 const uint8_t* src        = y_buffer + (size_t)(blk_row * 8) * y_stride + blk_col * 8;
-                int            col_sum[8] = {0};
-                int            row_sum[8] = {0};
+                uint16_t       col_sum[8] = {0};
+                uint16_t       row_sum[8] = {0};
                 for (int r = 0; r < 8; r++) {
+                    const uint8_t* row = src + r * y_stride;
                     for (int c = 0; c < 8; c++) {
-                        col_sum[c] += src[r * y_stride + c];
-                        row_sum[r] += src[r * y_stride + c];
+                        col_sum[c] += row[c];
+                    }
+                    for (int c = 0; c < 8; c++) {
+                        row_sum[r] += row[c];
                     }
                 }
-                double sum_02 = 0.0;
-                double sum_20 = 0.0;
-                for (int i = 0; i < 8; i++) {
-                    sum_02 += col_sum[i] * basis[i];
-                    sum_20 += row_sum[i] * basis[i];
-                }
-                coeff_02[count] = norm * sum_02;
-                coeff_20[count] = norm * sum_20;
-                count++;
+                const int bin_02 = (int)(fabs(cos_1 * (col_sum[0] - col_sum[3] - col_sum[4] + col_sum[7]) +
+                                              cos_3 * (col_sum[1] - col_sum[2] - col_sum[5] + col_sum[6])));
+                const int bin_20 = (int)(fabs(cos_1 * (row_sum[0] - row_sum[3] - row_sum[4] + row_sum[7]) +
+                                              cos_3 * (row_sum[1] - row_sum[2] - row_sum[5] + row_sum[6])));
+                hist_02[bin_02]++;
+                hist_20[bin_20]++;
             }
         }
         double    score_02, score_20;
-        const int step_02 = get_best_jpeg_step(coeff_02, count, &score_02);
-        const int step_20 = get_best_jpeg_step(coeff_20, count, &score_20);
+        const int step_02 = get_best_jpeg_step(hist_02, &score_02);
+        const int step_20 = get_best_jpeg_step(hist_20, &score_20);
         if (score_02 >= score_20) {
             jpeg_step = score_02 >= JPEG_MIN_SCORE ? step_02 : 0;
         } else {
             jpeg_step = score_20 >= JPEG_MIN_SCORE ? step_20 : 0;
         }
     }
-    EB_FREE_ARRAY(coeff_02);
-    EB_FREE_ARRAY(coeff_20);
+    EB_FREE_ARRAY(hist_02);
+    EB_FREE_ARRAY(hist_20);
     return jpeg_step;
 }
 
