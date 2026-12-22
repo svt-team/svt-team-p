@@ -2803,9 +2803,10 @@ EbErrorType svt_aom_mode_decision_kernel_iter(void* context) {
             }
             if (!pcs->cdf_ctrl.update_coef) {
                 svt_aom_estimate_coefficients_rate(
-                    ed_ctx->md_ctx->rate_est_table, &pcs->md_frame_context, scs->dec_cost_ctrls.pos_rate);
+                    ed_ctx->md_ctx->rate_est_table, &pcs->md_frame_context, pcs->ppcs->dec_cost_ctrls.pos_rate);
             }
         }
+        ed_ctx->md_ctx->dec_cost_ctrls = pcs->ppcs->dec_cost_ctrls;
         // Segment-loop
         while (assign_enc_dec_segments(
                    segments_ptr, &segment_index, enc_dec_tasks, ed_ctx->enc_dec_feedback_fifo_ptr) == true) {
@@ -2905,7 +2906,7 @@ EbErrorType svt_aom_mode_decision_kernel_iter(void* context) {
                         if (pcs->cdf_ctrl.update_coef) {
                             svt_aom_estimate_coefficients_rate(ed_ctx->md_ctx->rate_est_table,
                                                                &pcs->ec_ctx_array[sb_index],
-                                                               scs->dec_cost_ctrls.pos_rate);
+                                                               pcs->ppcs->dec_cost_ctrls.pos_rate);
                         }
                         ed_ctx->md_ctx->md_rate_est_ctx = ed_ctx->md_ctx->rate_est_table;
                     }

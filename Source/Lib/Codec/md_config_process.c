@@ -250,10 +250,10 @@ static void svt_av1_qm_init(PictureParentControlSet* pcs) {
 #endif // CONFIG_ENABLE_QUANT_MATRIX
 
     if (pcs->frm_hdr.quantization_params.using_qmatrix) {
-        const int32_t min_qmlevel        = pcs->scs->static_config.min_qm_level;
-        const int32_t max_qmlevel        = pcs->scs->static_config.max_qm_level;
-        const int32_t min_chroma_qmlevel = pcs->scs->static_config.min_chroma_qm_level;
-        const int32_t max_chroma_qmlevel = pcs->scs->static_config.max_chroma_qm_level;
+        const int32_t min_qmlevel        = pcs->min_qm_level;
+        const int32_t max_qmlevel        = pcs->max_qm_level;
+        const int32_t min_chroma_qmlevel = pcs->min_chroma_qm_level;
+        const int32_t max_chroma_qmlevel = pcs->max_chroma_qm_level;
         const int32_t base_qindex        = pcs->frm_hdr.quantization_params.base_q_idx;
         // Clip the chroma qindex to the valid range, as the spec does when deriving the quantizer,
         // so that large chroma qindex offsets cannot map to an out-of-range QM level.
@@ -324,7 +324,7 @@ static void init_frame_rate_tables(PictureControlSet* pcs) {
     svt_aom_estimate_mv_rate(pcs, md_rate_est_ctx, &pcs->md_frame_context);
     // Initial Rate Estimation of the quantized coefficients
     if (pcs->rdoq_level || pcs->rate_est_level) {
-        svt_aom_estimate_coefficients_rate(md_rate_est_ctx, &pcs->md_frame_context, ppcs->scs->dec_cost_ctrls.pos_rate);
+        svt_aom_estimate_coefficients_rate(md_rate_est_ctx, &pcs->md_frame_context, ppcs->dec_cost_ctrls.pos_rate);
     }
 }
 
@@ -336,7 +336,7 @@ void mdc_init_qp_update(PictureControlSet* pcs) {
     if (frm_hdr->coded_lossless && frm_hdr->quantization_params.base_q_idx) {
         memset(pcs->lossless, 0, sizeof(pcs->lossless));
         frm_hdr->coded_lossless = frm_hdr->all_lossless = 0;
-        frm_hdr->quantization_params.using_qmatrix      = pcs->scs->static_config.enable_qm;
+        frm_hdr->quantization_params.using_qmatrix      = pcs->ppcs->enable_qm;
     }
     pcs->intra_coded_area = 0;
     pcs->skip_coded_area  = 0;

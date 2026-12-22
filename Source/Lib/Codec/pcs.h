@@ -1053,6 +1053,16 @@ typedef struct PictureParentControlSet {
     // JPEG class of the source picture, from the JPEG quantization step found in its luma
     // 0: no step found, 1: step 13 and more, 2: steps 9 to 12, 3: steps 4 to 8
     uint8_t jpeg_class;
+    // QM: use and level ranges of the picture
+    bool    enable_qm;
+    uint8_t min_qm_level;
+    uint8_t max_qm_level;
+    uint8_t min_chroma_qm_level;
+    uint8_t max_chroma_qm_level;
+    // Lambda scale factor of the picture (128: not scaled)
+    int32_t lambda_scale_factor;
+    // Decoder-complexity RD terms of the picture
+    DecCostCtrls dec_cost_ctrls;
     // True when chroma stays near-neutral for the vast majority of the frame,
     // indicating that most coding-relevant signal energy is carried by luma.
     bool         is_luma_dominant_input;

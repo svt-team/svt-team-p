@@ -304,8 +304,6 @@ typedef struct SequenceControlSet {
     bool allintra;
     // If true, enables fast anti-alias aware screen detection
     bool fast_aa_aware_screen_detection_mode;
-    // Decoder-complexity RD terms (fast_decode 3, still images), see DecCostCtrls; all 0 = off
-    DecCostCtrls dec_cost_ctrls;
 } SequenceControlSet;
 
 typedef struct EbSequenceControlSetInstance {

@@ -4214,7 +4214,8 @@ static void set_param_based_on_input(SequenceControlSet* scs) {
     bool disallow_4x4;
     if (scs->allintra) {
         disallow_4x4 = svt_aom_get_disallow_4x4_allintra(scs->static_config.enc_mode);
-        disallow_8x8 = svt_aom_get_disallow_8x8_allintra();
+        disallow_8x8 = svt_aom_get_disallow_8x8_allintra(
+            scs->static_config.enc_mode, 0, 0, 0, scs->max_input_luma_width, scs->max_input_luma_height);
     } else if (scs->static_config.rtc) {
         disallow_4x4 = svt_aom_get_disallow_4x4_rtc();
         disallow_8x8 = svt_aom_get_disallow_8x8_rtc(
@@ -4781,37 +4782,6 @@ static void copy_api_from_app(SequenceControlSet* scs, EbSvtAv1EncConfiguration*
     scs->static_config.max_qm_level        = config_struct->max_qm_level;
     scs->static_config.min_chroma_qm_level = config_struct->min_chroma_qm_level;
     scs->static_config.max_chroma_qm_level = config_struct->max_chroma_qm_level;
-    // fast_decode 3, still images: quantization matrices, key-frame lambda scale and decoder-complexity RD terms by QP
-    // (enc_mode_config.c); the QM levels and lambda scale factors are left as set when they do not hold their defaults
-    if (scs->allintra) {
-        const EncMode  enc_mode    = scs->static_config.enc_mode;
-        const uint8_t  fast_decode = scs->static_config.fast_decode;
-        const uint32_t qp          = scs->static_config.qp;
-#if CONFIG_ENABLE_QUANT_MATRIX
-        const int8_t qm_level = svt_aom_get_qm_level_allintra(enc_mode, fast_decode, qp);
-        if (qm_level >= 0) {
-            scs->static_config.enable_qm = 1;
-            if (scs->static_config.min_qm_level == 8 && scs->static_config.max_qm_level == 15) {
-                scs->static_config.min_qm_level = scs->static_config.max_qm_level = qm_level;
-            }
-            if (scs->static_config.min_chroma_qm_level == 8 && scs->static_config.max_chroma_qm_level == 15) {
-                scs->static_config.min_chroma_qm_level = scs->static_config.max_chroma_qm_level = qm_level;
-            }
-        }
-#endif
-        bool lambda_default = true;
-        for (int i = 0; i < SVT_AV1_FRAME_UPDATE_TYPES; i++) {
-            lambda_default = lambda_default && scs->static_config.lambda_scale_factors[i] == 128;
-        }
-        if (lambda_default) {
-            scs->static_config.lambda_scale_factors[SVT_AV1_KF_UPDATE] = svt_aom_get_kf_lambda_scale_allintra(
-                enc_mode, fast_decode, qp);
-        }
-        svt_aom_set_dec_cost_ctrls(&scs->dec_cost_ctrls,
-                                   svt_aom_get_dec_cost_level_allintra(enc_mode, fast_decode, qp));
-    } else {
-        svt_aom_set_dec_cost_ctrls(&scs->dec_cost_ctrls, 0);
-    }
     if (scs->static_config.enable_qm && scs->static_config.min_qm_level == 15 &&
         scs->static_config.max_qm_level == 15 && scs->static_config.min_chroma_qm_level == 15 &&
         scs->static_config.max_chroma_qm_level == 15) {

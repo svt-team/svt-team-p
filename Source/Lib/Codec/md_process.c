@@ -235,8 +235,6 @@ EbErrorType svt_aom_mode_decision_context_ctor(ModeDecisionContext* ctx, Sequenc
     ctx->dctor  = mode_decision_context_dctor;
     ctx->hbd_md = enable_hbd_mode_decision;
 
-    ctx->dec_cost_ctrls = scs->dec_cost_ctrls;
-
     // Zero the tail of md_levels_buf once; it serves as permanent bottom-padding
     // for set_levels() and is never overwritten by svt_av1_txb_init_levels().
     memset(ctx->md_levels_buf + LEVELS_TAIL_OFFSET, 0, TX_PAD_2D - LEVELS_TAIL_OFFSET);
@@ -489,9 +487,10 @@ EbErrorType svt_aom_mode_decision_context_ctor(ModeDecisionContext* ctx, Sequenc
     bool    disallow_4x4     = allintra ? svt_aom_get_disallow_4x4_allintra(enc_mode)
         : rtc_tune                      ? svt_aom_get_disallow_4x4_rtc()
                                         : svt_aom_get_disallow_4x4_default(enc_mode);
-    bool    disallow_8x8     = allintra ? svt_aom_get_disallow_8x8_allintra()
-        : rtc_tune ? svt_aom_get_disallow_8x8_rtc(enc_mode, scs->max_input_luma_width, scs->max_input_luma_height)
-                   : svt_aom_get_disallow_8x8_default();
+    bool    disallow_8x8     = allintra
+               ? svt_aom_get_disallow_8x8_allintra(enc_mode, 0, 0, 0, scs->max_input_luma_width, scs->max_input_luma_height)
+               : rtc_tune ? svt_aom_get_disallow_8x8_rtc(enc_mode, scs->max_input_luma_width, scs->max_input_luma_height)
+                          : svt_aom_get_disallow_8x8_default();
     uint8_t min_bsize        = disallow_8x8 ? 16 : disallow_4x4 ? 8 : 4;
     int     blocks_per_depth = (sb_size / min_bsize) * (sb_size / min_bsize);
     int     blocks_to_alloc  = 0;
@@ -765,12 +764,11 @@ static void av1_lambda_assign_md(PictureControlSet* pcs, ModeDecisionContext* ct
     ctx->full_lambda_md[1] *= 16;
     ctx->fast_lambda_md[1] *= 4;
 
-    SequenceControlSet* scs          = pcs->scs;
-    uint64_t            scale_factor = scs->static_config.lambda_scale_factors[pcs->ppcs->update_type];
-    ctx->full_lambda_md[0]           = (uint32_t)((ctx->full_lambda_md[0] * scale_factor) >> 7);
-    ctx->full_lambda_md[1]           = (uint32_t)((ctx->full_lambda_md[1] * scale_factor) >> 7);
-    ctx->fast_lambda_md[0]           = (uint32_t)((ctx->fast_lambda_md[0] * scale_factor) >> 7);
-    ctx->fast_lambda_md[1]           = (uint32_t)((ctx->fast_lambda_md[1] * scale_factor) >> 7);
+    uint64_t scale_factor  = pcs->ppcs->lambda_scale_factor;
+    ctx->full_lambda_md[0] = (uint32_t)((ctx->full_lambda_md[0] * scale_factor) >> 7);
+    ctx->full_lambda_md[1] = (uint32_t)((ctx->full_lambda_md[1] * scale_factor) >> 7);
+    ctx->fast_lambda_md[0] = (uint32_t)((ctx->fast_lambda_md[0] * scale_factor) >> 7);
+    ctx->fast_lambda_md[1] = (uint32_t)((ctx->fast_lambda_md[1] * scale_factor) >> 7);
 
     ctx->full_sb_lambda_md[0] = ctx->full_lambda_md[0];
     ctx->full_sb_lambda_md[1] = ctx->full_lambda_md[1];

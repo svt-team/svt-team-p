@@ -490,7 +490,7 @@ void svt_aom_lambda_assign(PictureControlSet* pcs, uint32_t* fast_lambda, uint32
     }
 
     // NM: To be done: tune lambda based on the picture type and layer.
-    uint64_t scale_factor = pcs->scs->static_config.lambda_scale_factors[pcs->ppcs->update_type];
+    uint64_t scale_factor = pcs->ppcs->lambda_scale_factor;
     *full_lambda          = (uint32_t)((*full_lambda * scale_factor) >> 7);
     *fast_lambda          = (uint32_t)((*fast_lambda * scale_factor) >> 7);
 }

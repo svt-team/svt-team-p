@@ -1,5 +1,6 @@
 #include "enc_mode_config.h"
 #include <stdlib.h>
+#include <math.h>
 
 #include "rd_cost.h"
 #include "aom_dsp_rtcd.h"
@@ -1457,11 +1458,13 @@ static uint8_t svt_aom_get_wn_filter_level_rtc(uint8_t input_resolution) {
     return wn_filter_lvl;
 }
 
-static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp,
-                                                    int8_t config_enable_restoration) {
+static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class,
+                                                    uint32_t qp, int8_t config_enable_restoration) {
     uint8_t wn_filter_lvl;
     if (fast_decode == 3 && config_enable_restoration == DEFAULT) {
-        if (enc_mode <= ENC_M0) {
+        if (jpeg_class) {
+            wn_filter_lvl = 0;
+        } else if (enc_mode <= ENC_M0) {
             wn_filter_lvl = 3;
         } else if (enc_mode <= ENC_M3) {
             wn_filter_lvl = 3;
@@ -1474,6 +1477,12 @@ static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fa
                 wn_filter_lvl = 0;
             } else if (qp <= 43) {
                 wn_filter_lvl = 4;
+            } else {
+                wn_filter_lvl = 0;
+            }
+        } else if (enc_mode <= ENC_M7) {
+            if (qp <= 10) {
+                wn_filter_lvl = 5;
             } else {
                 wn_filter_lvl = 0;
             }
@@ -2536,6 +2545,16 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
     const ResolutionRange input_resolution = pcs->input_resolution;
     const uint8_t         fast_decode      = scs->static_config.fast_decode;
     const uint8_t         sc_class5        = pcs->sc_class5;
+    const uint8_t         jpeg_class       = pcs->jpeg_class;
+    if (scs->static_config.avif && fast_decode == 3 && jpeg_class) {
+        scs->seq_header.filter_intra_level = 0;
+        if (scs->static_config.cdef_level == DEFAULT) {
+            scs->seq_header.cdef_level = 0;
+        }
+        if (scs->static_config.enable_restoration_filtering == DEFAULT) {
+            scs->seq_header.enable_restoration = 0;
+        }
+    }
     // Set the Multi-Pass PD level
     pcs->multi_pass_pd_level = MULTI_PASS_PD_ON;
 
@@ -2594,6 +2613,8 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
         cdef_search_level = 0;
     } else if (scs->static_config.cdef_level != DEFAULT) {
         cdef_search_level = (int8_t)(scs->static_config.cdef_level);
+    } else if (fast_decode == 3 && jpeg_class) {
+        cdef_search_level = 0;
     } else {
         if ((fast_decode == 0 || input_resolution <= INPUT_SIZE_360p_RANGE)) {
             if (enc_mode <= ENC_MR) {
@@ -2681,7 +2702,7 @@ void svt_aom_sig_deriv_multi_processes_allintra(SequenceControlSet* scs, Picture
                                         scs->max_initial_input_luma_width * scs->max_initial_input_luma_height);
 
         wn = svt_aom_get_wn_filter_level_allintra(
-            enc_mode, fast_decode, scs->static_config.qp, scs->static_config.enable_restoration_filtering);
+            enc_mode, fast_decode, jpeg_class, scs->static_config.qp, scs->static_config.enable_restoration_filtering);
         sg = svt_aom_get_sg_filter_level_allintra(enc_mode);
     }
 
@@ -2963,7 +2984,7 @@ uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_
 
     uint8_t wn = 0;
     for (int is_ref = 0; is_ref < 2; is_ref++) {
-        wn = svt_aom_get_wn_filter_level_allintra(enc_mode, fast_decode, qp, config_enable_restoration);
+        wn = svt_aom_get_wn_filter_level_allintra(enc_mode, fast_decode, 0, qp, config_enable_restoration);
         if (wn) {
             break;
         }
@@ -2973,10 +2994,54 @@ uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_
 }
 
 // -1: quantization matrices not set
-int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+static int8_t get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp) {
     int8_t qm_level;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M4) {
+        if (jpeg_class == 1) {
+            if (enc_mode <= ENC_M6) {
+                if (qp <= 10) {
+                    qm_level = 5;
+                } else if (qp <= 19) {
+                    qm_level = 8;
+                } else {
+                    qm_level = 6;
+                }
+            } else {
+                if (qp <= 10) {
+                    qm_level = 5;
+                } else if (qp <= 19) {
+                    qm_level = 8;
+                } else if (qp <= 27) {
+                    qm_level = 5;
+                } else {
+                    qm_level = 6;
+                }
+            }
+        } else if (jpeg_class == 2) {
+            if (enc_mode <= ENC_M6) {
+                if (qp <= 10) {
+                    qm_level = 4;
+                } else if (qp <= 19) {
+                    qm_level = 6;
+                } else {
+                    qm_level = 5;
+                }
+            } else {
+                if (qp <= 10) {
+                    qm_level = 4;
+                } else {
+                    qm_level = 5;
+                }
+            }
+        } else if (jpeg_class == 3) {
+            if (qp <= 10) {
+                qm_level = 7;
+            } else if (qp <= 27) {
+                qm_level = 5;
+            } else {
+                qm_level = 7;
+            }
+        } else if (enc_mode <= ENC_M4) {
             qm_level = -1;
         } else if (enc_mode <= ENC_M5) {
             if (qp <= 10) {
@@ -2989,6 +3054,14 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
         } else if (enc_mode <= ENC_M6) {
             if (qp <= 10) {
                 qm_level = 3;
+            } else if (qp <= 27) {
+                qm_level = 8;
+            } else {
+                qm_level = 5;
+            }
+        } else if (enc_mode <= ENC_M7) {
+            if (qp <= 10) {
+                qm_level = 2;
             } else if (qp <= 27) {
                 qm_level = 8;
             } else {
@@ -3012,11 +3085,45 @@ int8_t svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint
 }
 
 // 128: lambda not scaled
-uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+static uint16_t get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp) {
     uint16_t kf_lambda_scale;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M4) {
+        if (jpeg_class == 1) {
+            if (qp <= 27) {
+                kf_lambda_scale = 160;
+            } else {
+                kf_lambda_scale = 128;
+            }
+        } else if (jpeg_class == 2) {
+            if (qp <= 10) {
+                kf_lambda_scale = 192;
+            } else if (qp <= 19) {
+                kf_lambda_scale = 128;
+            } else if (qp <= 27) {
+                kf_lambda_scale = 160;
+            } else {
+                kf_lambda_scale = 128;
+            }
+        } else if (jpeg_class == 3) {
+            if (qp <= 10) {
+                kf_lambda_scale = 256;
+            } else if (qp <= 19) {
+                kf_lambda_scale = 192;
+            } else if (qp <= 27) {
+                kf_lambda_scale = 160;
+            } else {
+                kf_lambda_scale = 128;
+            }
+        } else if (enc_mode <= ENC_M4) {
             kf_lambda_scale = 128;
+        } else if (enc_mode <= ENC_M7) {
+            if (qp <= 10) {
+                kf_lambda_scale = 256;
+            } else if (qp <= 27) {
+                kf_lambda_scale = 160;
+            } else {
+                kf_lambda_scale = 128;
+            }
         } else {
             if (qp <= 10) {
                 kf_lambda_scale = 256;
@@ -3034,10 +3141,46 @@ uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_dec
     return kf_lambda_scale;
 }
 
-uint8_t svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+static uint8_t get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp) {
     uint8_t dec_cost_level;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M4) {
+        if (jpeg_class == 1) {
+            if (qp <= 19) {
+                dec_cost_level = 3;
+            } else {
+                dec_cost_level = 2;
+            }
+        } else if (jpeg_class == 2) {
+            if (enc_mode <= ENC_M6) {
+                if (qp <= 10) {
+                    dec_cost_level = 2;
+                } else if (qp <= 19) {
+                    dec_cost_level = 0;
+                } else if (qp <= 27) {
+                    dec_cost_level = 2;
+                } else {
+                    dec_cost_level = 3;
+                }
+            } else {
+                if (qp <= 10) {
+                    dec_cost_level = 2;
+                } else if (qp <= 19) {
+                    dec_cost_level = 3;
+                } else if (qp <= 27) {
+                    dec_cost_level = 2;
+                } else {
+                    dec_cost_level = 3;
+                }
+            }
+        } else if (jpeg_class == 3) {
+            if (qp <= 19) {
+                dec_cost_level = 2;
+            } else if (qp <= 27) {
+                dec_cost_level = 3;
+            } else {
+                dec_cost_level = 2;
+            }
+        } else if (enc_mode <= ENC_M4) {
             dec_cost_level = 0;
         } else {
             if (qp <= 10) {
@@ -3058,7 +3201,7 @@ uint8_t svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decod
     return dec_cost_level;
 }
 
-void svt_aom_set_dec_cost_ctrls(DecCostCtrls* ctrls, uint8_t dec_cost_level) {
+static void set_dec_cost_ctrls(DecCostCtrls* ctrls, uint8_t dec_cost_level) {
     switch (dec_cost_level) {
     case 0:
         ctrls->enabled      = false;
@@ -3086,6 +3229,57 @@ void svt_aom_set_dec_cost_ctrls(DecCostCtrls* ctrls, uint8_t dec_cost_level) {
         break;
     default: assert(0); break;
     }
+}
+
+// QM levels, lambda scale factor and decoder-complexity RD terms of a picture. QM levels and lambda scale factors
+// that do not hold their defaults were set by the user and are kept.
+void svt_aom_sig_deriv_rd(SequenceControlSet* scs, PictureParentControlSet* pcs) {
+    const EbSvtAv1EncConfiguration* config          = &scs->static_config;
+    int8_t                          qm_level        = -1;
+    uint16_t                        kf_lambda_scale = 128;
+    uint8_t                         dec_cost_level  = 0;
+    if (scs->allintra) {
+        const EncMode  enc_mode    = pcs->enc_mode;
+        const uint8_t  fast_decode = config->fast_decode;
+        const uint8_t  jpeg_class  = pcs->jpeg_class;
+        const uint32_t qp          = config->qp;
+#if CONFIG_ENABLE_QUANT_MATRIX
+        qm_level = get_qm_level_allintra(enc_mode, fast_decode, jpeg_class, qp);
+#endif
+        kf_lambda_scale = get_kf_lambda_scale_allintra(enc_mode, fast_decode, jpeg_class, qp);
+        dec_cost_level  = get_dec_cost_level_allintra(enc_mode, fast_decode, jpeg_class, qp);
+    }
+
+    pcs->enable_qm           = config->enable_qm;
+    pcs->min_qm_level        = config->min_qm_level;
+    pcs->max_qm_level        = config->max_qm_level;
+    pcs->min_chroma_qm_level = config->min_chroma_qm_level;
+    pcs->max_chroma_qm_level = config->max_chroma_qm_level;
+    if (qm_level >= 0) {
+        if (pcs->min_qm_level == 8 && pcs->max_qm_level == 15) {
+            pcs->min_qm_level = pcs->max_qm_level = qm_level;
+        }
+        if (pcs->min_chroma_qm_level == 8 && pcs->max_chroma_qm_level == 15) {
+            pcs->min_chroma_qm_level = pcs->max_chroma_qm_level = qm_level;
+        }
+        // Level 15 is flat
+        pcs->enable_qm = pcs->min_qm_level != 15 || pcs->max_qm_level != 15 || pcs->min_chroma_qm_level != 15 ||
+            pcs->max_chroma_qm_level != 15;
+    }
+    pcs->frm_hdr.quantization_params.using_qmatrix = pcs->enable_qm;
+
+    pcs->lambda_scale_factor = config->lambda_scale_factors[pcs->update_type];
+    if (pcs->update_type == SVT_AV1_KF_UPDATE) {
+        bool is_default = true;
+        for (int i = 0; i < SVT_AV1_FRAME_UPDATE_TYPES; i++) {
+            is_default = is_default && config->lambda_scale_factors[i] == 128;
+        }
+        if (is_default) {
+            pcs->lambda_scale_factor = kf_lambda_scale;
+        }
+    }
+
+    set_dec_cost_ctrls(&pcs->dec_cost_ctrls, dec_cost_level);
 }
 
 /******************************************************
@@ -3123,6 +3317,7 @@ void svt_aom_sig_deriv_pre_analysis_pcs(PictureParentControlSet* pcs) {
 Input   : encoder mode and tune
 Output  : Pre-Analysis signal(s)
 ******************************************************/
+
 void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode) {
     const bool allintra = scs->allintra;
     // initialize sequence level enable_superres
@@ -3149,12 +3344,11 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
 #endif
 #if CONFIG_ENABLE_FILTER_INTRA
     uint8_t is_filter_intra_used = allintra
-        ? get_filter_intra_level_allintra(enc_mode, scs->static_config.fast_decode, scs->static_config.qp)
+        ? get_filter_intra_level_allintra(enc_mode, scs->static_config.fast_decode, 0, scs->static_config.qp)
         : rtc_tune ? get_filter_intra_level_rtc()
                    : get_filter_intra_level_default(enc_mode);
 
-    // Filter intra is slow to reconstruct; off when decoder-complexity RD terms are on
-    scs->seq_header.filter_intra_level = is_filter_intra_used && !scs->dec_cost_ctrls.enabled ? 1 : 0;
+    scs->seq_header.filter_intra_level = is_filter_intra_used ? 1 : 0;
 #else
     scs->seq_header.filter_intra_level = 0;
 #endif
@@ -7568,7 +7762,12 @@ void svt_aom_sig_deriv_enc_dec_common(SequenceControlSet* scs, PictureControlSet
     // picture edge if the SB width/height is <=8 (to ensure that there is a conformant block to encode
     // for those dimensions). Use the SB width/height so that 8x8 can still be skipped for all complete
     // SBs and used only for the incomplete blocks that require 8x8 for conformance.
-    ctx->disallow_8x8 = allintra ? svt_aom_get_disallow_8x8_allintra()
+    ctx->disallow_8x8 = allintra ? svt_aom_get_disallow_8x8_allintra(enc_mode,
+                                                                     scs->static_config.fast_decode,
+                                                                     pcs->ppcs->jpeg_class,
+                                                                     scs->static_config.qp,
+                                                                     b64_geom->width,
+                                                                     b64_geom->height)
         : rtc_tune               ? svt_aom_get_disallow_8x8_rtc(enc_mode, b64_geom->width, b64_geom->height)
                                  : svt_aom_get_disallow_8x8_default();
     ctx->disallow_4x4 = pcs->pic_disallow_4x4;
@@ -8663,8 +8862,26 @@ bool svt_aom_get_disallow_8x8_rtc(EncMode enc_mode, const uint16_t aligned_width
     }
 }
 
-bool svt_aom_get_disallow_8x8_allintra() {
-    return false;
+bool svt_aom_get_disallow_8x8_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp,
+                                       const uint16_t width, const uint16_t height) {
+    bool disallow_8x8;
+    if (fast_decode == 3) {
+        if (jpeg_class == 3) {
+            if (enc_mode <= ENC_M5) {
+                disallow_8x8 = false;
+            } else if (qp <= 10) {
+                // Keep 8x8 where 16x16 blocks do not cover the area exactly
+                disallow_8x8 = ALIGN_POWER_OF_TWO(width, 3) % 16 == 0 && ALIGN_POWER_OF_TWO(height, 3) % 16 == 0;
+            } else {
+                disallow_8x8 = false;
+            }
+        } else {
+            disallow_8x8 = false;
+        }
+    } else {
+        disallow_8x8 = false;
+    }
+    return disallow_8x8;
 }
 
 uint8_t svt_aom_get_nsq_geom_level_default(EncMode enc_mode, InputCoeffLvl coeff_lvl) {
@@ -9246,10 +9463,12 @@ uint8_t get_filter_intra_level_rtc() {
     return filter_intra_level;
 }
 
-uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp) {
+uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp) {
     uint8_t filter_intra_level;
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M0) {
+        if (jpeg_class) {
+            filter_intra_level = 0;
+        } else if (enc_mode <= ENC_M0) {
             filter_intra_level = 1;
         } else if (enc_mode <= ENC_M4) {
             filter_intra_level = 2;
@@ -10413,11 +10632,22 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     const uint8_t            fast_decode      = scs->static_config.fast_decode;
     FrameHeader*             frm_hdr          = &ppcs->frm_hdr;
     const uint8_t            sc_class5        = ppcs->sc_class5;
+    const uint8_t            jpeg_class       = ppcs->jpeg_class;
     //MFMV
     mfmv_controls(pcs, 0);
     // Set RDOQ level
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M5) {
+        if (jpeg_class) {
+            if (enc_mode <= ENC_M5) {
+                pcs->rdoq_level = 1;
+            } else if (pcs->coeff_lvl == HIGH_LVL) {
+                pcs->rdoq_level = 0;
+            } else if (pcs->coeff_lvl == NORMAL_LVL) {
+                pcs->rdoq_level = 3;
+            } else {
+                pcs->rdoq_level = 2;
+            }
+        } else if (enc_mode <= ENC_M5) {
             pcs->rdoq_level = 1;
         } else {
             if (scs->static_config.qp <= 10) {
@@ -10462,9 +10692,8 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
         rtime_alloc_ec_ctx_array(pcs, all_sb);
     }
 
-    pcs->pic_filter_intra_level = scs->dec_cost_ctrls.enabled
-        ? 0
-        : get_filter_intra_level_allintra(enc_mode, fast_decode, scs->static_config.qp);
+    pcs->pic_filter_intra_level = get_filter_intra_level_allintra(
+        enc_mode, fast_decode, jpeg_class, scs->static_config.qp);
     if (pcs->enc_mode <= ENC_M8) {
         pcs->ppcs->use_accurate_part_ctx = true;
     } else {
@@ -10491,7 +10720,15 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
 
     // Set the level for the txt search
     if (fast_decode == 3) {
-        if (enc_mode <= ENC_M3) {
+        if (jpeg_class) {
+            if (enc_mode <= ENC_M5) {
+                pcs->txt_level = 3;
+            } else if (enc_mode <= ENC_M6) {
+                pcs->txt_level = 8;
+            } else {
+                pcs->txt_level = 10;
+            }
+        } else if (enc_mode <= ENC_M3) {
             pcs->txt_level = 2;
         } else if (enc_mode <= ENC_M4) {
             pcs->txt_level = 3;

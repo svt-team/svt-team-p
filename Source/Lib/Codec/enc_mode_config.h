@@ -62,10 +62,7 @@ uint8_t svt_aom_get_enable_restoration_rtc(int8_t config_enable_restoration, uin
                                            uint8_t fast_decode);
 uint8_t svt_aom_get_enable_restoration_allintra(EncMode enc_mode, int8_t config_enable_restoration, uint8_t fast_decode,
                                                 uint32_t qp);
-int8_t   svt_aom_get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
-uint16_t svt_aom_get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
-uint8_t  svt_aom_get_dec_cost_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
-void     svt_aom_set_dec_cost_ctrls(DecCostCtrls* ctrls, uint8_t dec_cost_level);
+void    svt_aom_sig_deriv_rd(SequenceControlSet* scs, PictureParentControlSet* pcs);
 void    svt_aom_set_dist_based_ref_pruning_controls(ModeDecisionContext* ctx, uint8_t dist_based_ref_pruning_level);
 bool    svt_aom_get_disallow_4x4_default(EncMode enc_mode);
 bool    svt_aom_get_disallow_4x4_rtc();
@@ -73,7 +70,8 @@ bool    svt_aom_get_disallow_4x4_allintra(EncMode enc_mode);
 
 bool    svt_aom_get_disallow_8x8_default();
 bool    svt_aom_get_disallow_8x8_rtc(EncMode enc_mode, const uint16_t aligned_width, const uint16_t aligned_height);
-bool    svt_aom_get_disallow_8x8_allintra();
+bool    svt_aom_get_disallow_8x8_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp,
+                                          const uint16_t width, const uint16_t height);
 uint8_t svt_aom_get_nsq_geom_level_default(EncMode enc_mode, InputCoeffLvl coeff_lvl);
 uint8_t svt_aom_get_nsq_geom_level_rtc();
 uint8_t svt_aom_get_nsq_geom_level_allintra(EncMode enc_mode);
@@ -85,7 +83,7 @@ uint8_t svt_aom_get_nsq_search_level_allintra(PictureControlSet* pcs, EncMode en
 uint8_t get_inter_compound_level(EncMode enc_mode);
 uint8_t get_filter_intra_level_default(EncMode enc_mode);
 uint8_t get_filter_intra_level_rtc();
-uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint32_t qp);
+uint8_t get_filter_intra_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp);
 uint8_t svt_aom_get_inter_intra_level(EncMode enc_mode, uint8_t transition_present);
 uint8_t svt_aom_get_obmc_level(EncMode enc_mode, uint32_t qp, uint8_t seq_qp_mod);
 void    svt_aom_set_nsq_geom_ctrls(ModeDecisionContext* ctx, uint8_t nsq_geom_level, uint8_t* allow_HVA_HVB,
