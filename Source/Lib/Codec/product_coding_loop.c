@@ -8527,8 +8527,8 @@ static void md_encode_block_pd0(PictureControlSet* pcs, ModeDecisionContext* ctx
     const BlockGeom* blk_geom = ctx->blk_geom;
     BlkStruct*       blk_ptr  = ctx->blk_ptr;
     if (pcs->scs->allintra && ctx->pd0_ctrls.pd0_level == PD0_LVL_6) {
+        // variance-based cost, not in RD units: no decoder-cost rate
         blk_ptr->cost = compute_lpd0_cost_allintra(pcs, ctx);
-        add_pd0_dec_cost(ctx);
         return;
     }
     if (ctx->pd0_ctrls.pd0_level == PD0_LVL_6) {

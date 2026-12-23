@@ -1480,14 +1480,12 @@ static uint8_t svt_aom_get_wn_filter_level_allintra(EncMode enc_mode, uint8_t fa
             } else {
                 wn_filter_lvl = 0;
             }
-        } else if (enc_mode <= ENC_M7) {
+        } else {
             if (qp <= 10) {
                 wn_filter_lvl = 5;
             } else {
                 wn_filter_lvl = 0;
             }
-        } else {
-            wn_filter_lvl = 0;
         }
     } else {
         if (enc_mode <= ENC_M0) {
@@ -1653,6 +1651,8 @@ static uint8_t get_dlf_level_allintra(EncMode enc_mode, uint8_t fast_decode, Res
         } else {
             dlf_level = 5;
         }
+    } else if (fast_decode == 3) {
+        dlf_level = 0;
     } else {
         if (enc_mode <= ENC_M7) {
             dlf_level = 0;
@@ -3059,19 +3059,9 @@ static int8_t get_qm_level_allintra(EncMode enc_mode, uint8_t fast_decode, uint8
             } else {
                 qm_level = 5;
             }
-        } else if (enc_mode <= ENC_M7) {
-            if (qp <= 10) {
-                qm_level = 2;
-            } else if (qp <= 27) {
-                qm_level = 8;
-            } else {
-                qm_level = 5;
-            }
         } else {
             if (qp <= 10) {
                 qm_level = 2;
-            } else if (qp <= 19) {
-                qm_level = 7;
             } else if (qp <= 27) {
                 qm_level = 8;
             } else {
@@ -3116,21 +3106,11 @@ static uint16_t get_kf_lambda_scale_allintra(EncMode enc_mode, uint8_t fast_deco
             }
         } else if (enc_mode <= ENC_M4) {
             kf_lambda_scale = 128;
-        } else if (enc_mode <= ENC_M7) {
-            if (qp <= 10) {
-                kf_lambda_scale = 256;
-            } else if (qp <= 27) {
-                kf_lambda_scale = 160;
-            } else {
-                kf_lambda_scale = 128;
-            }
         } else {
             if (qp <= 10) {
                 kf_lambda_scale = 256;
             } else if (qp <= 27) {
                 kf_lambda_scale = 160;
-            } else if (qp <= 35) {
-                kf_lambda_scale = 192;
             } else {
                 kf_lambda_scale = 128;
             }
@@ -3419,6 +3399,14 @@ void svt_aom_sig_deriv_pre_analysis_scs(SequenceControlSet* scs, int8_t enc_mode
 
     if (scs->static_config.cdef_level == DEFAULT) {
         scs->seq_header.cdef_level = 1;
+        if (scs->allintra && scs->static_config.fast_decode == 3 && enc_mode > ENC_M7) {
+            ResolutionRange input_resolution;
+            svt_aom_derive_input_resolution(&input_resolution,
+                                            scs->max_initial_input_luma_width * scs->max_initial_input_luma_height);
+            if (input_resolution > INPUT_SIZE_360p_RANGE) {
+                scs->seq_header.cdef_level = 0;
+            }
+        }
     } else {
         scs->seq_header.cdef_level = (uint8_t)(scs->static_config.cdef_level > 0);
     }
@@ -8864,14 +8852,23 @@ bool svt_aom_get_disallow_8x8_rtc(EncMode enc_mode, const uint16_t aligned_width
 
 bool svt_aom_get_disallow_8x8_allintra(EncMode enc_mode, uint8_t fast_decode, uint8_t jpeg_class, uint32_t qp,
                                        const uint16_t width, const uint16_t height) {
-    bool disallow_8x8;
+    // 8x8 is kept where 16x16 blocks do not cover the area exactly
+    const bool covered_by_16x16 = ALIGN_POWER_OF_TWO(width, 3) % 16 == 0 && ALIGN_POWER_OF_TWO(height, 3) % 16 == 0;
+    bool       disallow_8x8;
     if (fast_decode == 3) {
-        if (jpeg_class == 3) {
+        if (jpeg_class == 1 || jpeg_class == 2) {
+            if (enc_mode <= ENC_M7) {
+                disallow_8x8 = false;
+            } else if (qp <= 10) {
+                disallow_8x8 = covered_by_16x16;
+            } else {
+                disallow_8x8 = false;
+            }
+        } else if (jpeg_class == 3) {
             if (enc_mode <= ENC_M5) {
                 disallow_8x8 = false;
             } else if (qp <= 10) {
-                // Keep 8x8 where 16x16 blocks do not cover the area exactly
-                disallow_8x8 = ALIGN_POWER_OF_TWO(width, 3) % 16 == 0 && ALIGN_POWER_OF_TWO(height, 3) % 16 == 0;
+                disallow_8x8 = covered_by_16x16;
             } else {
                 disallow_8x8 = false;
             }
@@ -10725,8 +10722,10 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
                 pcs->txt_level = 3;
             } else if (enc_mode <= ENC_M6) {
                 pcs->txt_level = 8;
-            } else {
+            } else if (enc_mode <= ENC_M7) {
                 pcs->txt_level = 10;
+            } else {
+                pcs->txt_level = 0;
             }
         } else if (enc_mode <= ENC_M3) {
             pcs->txt_level = 2;
@@ -10810,12 +10809,22 @@ void svt_aom_sig_deriv_mode_decision_config_allintra(SequenceControlSet* scs, Pi
     pcs->nsq_search_level = svt_aom_get_nsq_search_level_allintra(pcs, enc_mode, scs->static_config.qp);
 
     //set the txs level
-    if (enc_mode <= ENC_M3) {
-        pcs->txs_level = 2;
-    } else if (enc_mode <= ENC_M7) {
-        pcs->txs_level = 3;
+    if (fast_decode == 3 && jpeg_class) {
+        if (enc_mode <= ENC_M7) {
+            pcs->txs_level = 3;
+        } else if (scs->static_config.qp <= 10) {
+            pcs->txs_level = 3;
+        } else {
+            pcs->txs_level = 0;
+        }
     } else {
-        pcs->txs_level = 0;
+        if (enc_mode <= ENC_M3) {
+            pcs->txs_level = 2;
+        } else if (enc_mode <= ENC_M7) {
+            pcs->txs_level = 3;
+        } else {
+            pcs->txs_level = 0;
+        }
     }
 
     // Set tx_mode for the frame header

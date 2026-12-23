@@ -1481,7 +1481,7 @@ static int get_jpeg_step(const uint8_t* y_buffer, uint32_t y_stride, int width, 
     return jpeg_step;
 }
 
-// Sets the JPEG class of a source picture. Only fast_decode 3 has JPEG settings, for all-intra 8-bit coding at M5 to M7;
+// Sets the JPEG class of a source picture. Only fast_decode 3 has JPEG settings, for all-intra 8-bit coding at M5 to M9;
 // the class is 0 everywhere else.
 static void detect_jpeg_source(PictureParentControlSet* pcs) {
     const SequenceControlSet*       scs    = pcs->scs;
@@ -1490,7 +1490,7 @@ static void detect_jpeg_source(PictureParentControlSet* pcs) {
     if (scs->allintra && config->fast_decode == 3 && config->encoder_bit_depth == EB_EIGHT_BIT) {
         if (pcs->enc_mode <= ENC_M4) {
             detect = false;
-        } else if (pcs->enc_mode <= ENC_M7) {
+        } else if (pcs->enc_mode <= ENC_M9) {
             detect = true;
         } else {
             detect = false;
