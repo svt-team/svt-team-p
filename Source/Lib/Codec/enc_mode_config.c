@@ -2367,7 +2367,7 @@ void svt_aom_sig_deriv_multi_processes_rtc(SequenceControlSet* scs, PictureParen
         cdef_search_level = (int8_t)(scs->static_config.cdef_level);
     } else {
         if (use_flat_ipp) {
-            if (enc_mode <= ENC_M7) {
+            if (enc_mode <= ENC_M8) {
                 cdef_search_level = 5;
             } else if (enc_mode <= ENC_M9) {
                 cdef_search_level = is_islice ? 5 : 6;
@@ -10007,7 +10007,7 @@ void svt_aom_sig_deriv_mode_decision_config_rtc(SequenceControlSet* scs, Picture
     pcs->md_nsq_mv_search_level = 2;
     // Set the level for PME search
     if (use_flat_ipp) {
-        if (enc_mode <= ENC_M8) {
+        if (enc_mode <= ENC_M7) {
             pcs->md_pme_level = 4;
         } else {
             pcs->md_pme_level = 0;
@@ -10078,7 +10078,7 @@ void svt_aom_sig_deriv_mode_decision_config_rtc(SequenceControlSet* scs, Picture
             pcs->pic_block_based_depth_refinement_level = is_islice ? 9 : 10;
         }
     } else {
-        if (enc_mode <= ENC_M7) {
+        if (enc_mode <= ENC_M8) {
             pcs->pic_block_based_depth_refinement_level = 8;
         } else {
             pcs->pic_block_based_depth_refinement_level = 10;
